@@ -155,12 +155,33 @@ function drawHeader() {
   ctx.font = "bold 22px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
   ctx.fillText("G0277 – Mini Hospital", 60, 26);
 
+  // Total patients counter badge
+  drawPatientCountBadge();
+
   // Friendly wing indicator badge
   fillRoundedRect(776, 12, 166, 28, 14, "#e8f6fb", "#b8dce8", 1.5);
   ctx.textAlign = "center";
   ctx.fillStyle = COLORS.blueDark;
   ctx.font = "600 13px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
   ctx.fillText("Main Clinic Floor", 859, 26);
+}
+
+/**
+ * Display the total number of patients currently in the hospital.
+ */
+function drawPatientCountBadge() {
+  const count = getCurrentPatientCount();
+  const isFull = count >= MAX_WAITING_CAPACITY;
+  const bgColor = isFull ? "#fdecee" : "#ebf8f3";
+  const borderColor = isFull ? COLORS.emergencyRed : COLORS.tealAccent;
+  const textColor = isFull ? COLORS.emergencyRed : COLORS.greenDark;
+
+  fillRoundedRect(584, 12, 178, 28, 14, bgColor, borderColor, 1.5);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = textColor;
+  ctx.font = "bold 13px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText(`Patients: ${count} / ${MAX_WAITING_CAPACITY}`, 673, 26);
 }
 
 /**
@@ -689,12 +710,87 @@ function drawDecorations() {
 }
 
 // ============================================================================
-// PART 3: PATIENT SPRITES & ENTRY ANIMATION
+// PART 3 & PART 5: PATIENT SPRITES & AUTOMATIC ARRIVAL SYSTEM
 // ============================================================================
 
-const PATIENT_WALK_SPEED = 95; // Pixels per second inside the lobby
+const PATIENT_WALK_SPEED = 105; // Pixels per second inside the lobby
+const MAX_WAITING_CAPACITY = 8;
+const PATIENT_ARRIVAL_INTERVAL = 2.8; // Seconds between automatic arrivals
 
-// Four unique cartoon patients who enter from the entrance and sit in the waiting area
+// Organized non-overlapping waiting spots (chairs 0-5 plus 2 standing spots)
+const WAITING_SPOTS = [
+  {
+    id: "spot-0",
+    waypoints: [
+      { x: 184, y: 496 },
+      { x: 58, y: 490 },
+      { x: 58, y: 409 },
+      { x: 97, y: 409 }
+    ]
+  },
+  {
+    id: "spot-1",
+    waypoints: [
+      { x: 184, y: 496 },
+      { x: 238, y: 490 },
+      { x: 238, y: 409 },
+      { x: 205, y: 409 }
+    ]
+  },
+  {
+    id: "spot-2",
+    waypoints: [
+      { x: 184, y: 496 },
+      { x: 58, y: 490 },
+      { x: 58, y: 457 },
+      { x: 97, y: 457 }
+    ]
+  },
+  {
+    id: "spot-3",
+    waypoints: [
+      { x: 184, y: 496 },
+      { x: 238, y: 490 },
+      { x: 238, y: 457 },
+      { x: 205, y: 457 }
+    ]
+  },
+  {
+    id: "spot-4",
+    waypoints: [
+      { x: 184, y: 496 },
+      { x: 151, y: 490 },
+      { x: 151, y: 409 }
+    ]
+  },
+  {
+    id: "spot-5",
+    waypoints: [
+      { x: 184, y: 496 },
+      { x: 151, y: 490 },
+      { x: 151, y: 457 }
+    ]
+  },
+  {
+    id: "spot-6",
+    waypoints: [
+      { x: 184, y: 496 },
+      { x: 238, y: 490 },
+      { x: 238, y: 396 },
+      { x: 326, y: 396 },
+      { x: 326, y: 409 }
+    ]
+  },
+  {
+    id: "spot-7",
+    waypoints: [
+      { x: 184, y: 496 },
+      { x: 276, y: 486 }
+    ]
+  }
+];
+
+// Four initial cartoon patients preserved from Part 3
 const PATIENT_DEFINITIONS = [
   {
     id: "patient-1",
@@ -706,12 +802,7 @@ const PATIENT_DEFINITIONS = [
     hairColor: "#4a2c2a",
     accessory: "headband",
     entryDelay: 0.2,
-    waypoints: [
-      { x: 184, y: 496 },
-      { x: 58, y: 490 },
-      { x: 58, y: 409 },
-      { x: 97, y: 409 }
-    ]
+    spotIndex: 0
   },
   {
     id: "patient-2",
@@ -723,12 +814,7 @@ const PATIENT_DEFINITIONS = [
     hairColor: "#22223b",
     accessory: "glasses",
     entryDelay: 1.0,
-    waypoints: [
-      { x: 184, y: 496 },
-      { x: 238, y: 490 },
-      { x: 238, y: 409 },
-      { x: 205, y: 409 }
-    ]
+    spotIndex: 1
   },
   {
     id: "patient-3",
@@ -740,12 +826,7 @@ const PATIENT_DEFINITIONS = [
     hairColor: "#1f1a1c",
     accessory: "bandage",
     entryDelay: 1.8,
-    waypoints: [
-      { x: 184, y: 496 },
-      { x: 58, y: 490 },
-      { x: 58, y: 457 },
-      { x: 97, y: 457 }
-    ]
+    spotIndex: 2
   },
   {
     id: "patient-4",
@@ -757,31 +838,200 @@ const PATIENT_DEFINITIONS = [
     hairColor: "#b5532c",
     accessory: "cap",
     entryDelay: 2.6,
-    waypoints: [
-      { x: 184, y: 496 },
-      { x: 238, y: 490 },
-      { x: 238, y: 457 },
-      { x: 205, y: 457 }
-    ]
+    spotIndex: 3
   }
 ];
 
-function createPatients() {
-  return PATIENT_DEFINITIONS.map((def, index) => ({
-    ...def,
-    x: def.waypoints[0].x,
-    y: def.waypoints[0].y,
+// Distinct appearance templates for automatically generated patients
+const NEW_PATIENT_PROFILES = [
+  {
+    name: "Liam",
+    skinTone: "#f1c27d",
+    shirtColor: "#9b5de5",
+    pantsColor: "#2b4c65",
+    hairStyle: "parted",
+    hairColor: "#3b2f2f",
+    accessory: "glasses"
+  },
+  {
+    name: "Zoe",
+    skinTone: "#c68642",
+    shirtColor: "#f9844a",
+    pantsColor: "#355070",
+    hairStyle: "puffs",
+    hairColor: "#1f1a1c",
+    accessory: "headband"
+  },
+  {
+    name: "Owen",
+    skinTone: "#fbdcc4",
+    shirtColor: "#00bbf9",
+    pantsColor: "#4a5759",
+    hairStyle: "spiky",
+    hairColor: "#8d5524",
+    accessory: "cap"
+  },
+  {
+    name: "Ruby",
+    skinTone: "#8d5524",
+    shirtColor: "#f15bb5",
+    pantsColor: "#2a9d8f",
+    hairStyle: "curly",
+    hairColor: "#1b1b2f",
+    accessory: "bandage"
+  },
+  {
+    name: "Milo",
+    skinTone: "#e0ac69",
+    shirtColor: "#43aa8b",
+    pantsColor: "#2b4c65",
+    hairStyle: "spiky",
+    hairColor: "#22223b",
+    accessory: "none"
+  },
+  {
+    name: "Nora",
+    skinTone: "#f5cfa0",
+    shirtColor: "#ff9f1c",
+    pantsColor: "#3d5a80",
+    hairStyle: "curly",
+    hairColor: "#7f4f24",
+    accessory: "headband"
+  }
+];
+
+function createPatientFromConfig(config, index) {
+  const spot = WAITING_SPOTS[config.spotIndex];
+  const waypoints = spot.waypoints.map((pt) => ({ ...pt }));
+
+  return {
+    ...config,
+    waypoints,
+    x: waypoints[0].x,
+    y: waypoints[0].y,
     waypointIndex: 1,
     state: "entering",
     visible: false,
+    arrivalTriggered: false,
+    spawnProgress: 0,
     walkPhase: 0,
     idlePhase: index * 1.3
-  }));
+  };
+}
+
+function createPatients() {
+  return PATIENT_DEFINITIONS.map((def, index) => createPatientFromConfig(def, index));
 }
 
 const patients = createPatients();
+const arrivalEffects = [];
+let nextPatientIdNumber = PATIENT_DEFINITIONS.length + 1;
+let nextProfileIndex = 0;
+let arrivalSpawnTimer = 0;
 let animationElapsed = 0;
 let lastFrameTime = null;
+
+function getCurrentPatientCount() {
+  return patients.filter((patient) => patient.visible).length;
+}
+
+function isWaitingAreaFull() {
+  return patients.length >= MAX_WAITING_CAPACITY && getCurrentPatientCount() >= MAX_WAITING_CAPACITY;
+}
+
+/**
+ * Trigger a soft welcome pulse at the hospital entrance when a patient arrives.
+ */
+function triggerArrivalEffect(patient) {
+  arrivalEffects.push({
+    x: patient.waypoints[0].x,
+    y: patient.waypoints[0].y + 4,
+    age: 0,
+    duration: 0.9,
+    color: patient.shirtColor
+  });
+}
+
+/**
+ * Find the first unoccupied waiting-area spot index (0..7), or -1 if full.
+ */
+function findAvailableWaitingSpotIndex() {
+  const occupiedSpots = new Set(patients.map((patient) => patient.spotIndex));
+  for (let i = 0; i < WAITING_SPOTS.length; i += 1) {
+    if (!occupiedSpots.has(i)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Build a unique patient object with its own name, ID, and waiting spot.
+ */
+function generateNewPatient(spotIndex) {
+  const usedNames = new Set(patients.map((patient) => patient.name));
+  let profile = NEW_PATIENT_PROFILES[nextProfileIndex % NEW_PATIENT_PROFILES.length];
+  nextProfileIndex += 1;
+
+  let uniqueName = profile.name;
+  if (usedNames.has(uniqueName)) {
+    uniqueName = `${profile.name} ${nextPatientIdNumber}`;
+  }
+
+  const idNumber = nextPatientIdNumber;
+  nextPatientIdNumber += 1;
+
+  return createPatientFromConfig(
+    {
+      id: `patient-${idNumber}`,
+      name: uniqueName,
+      skinTone: profile.skinTone,
+      shirtColor: profile.shirtColor,
+      pantsColor: profile.pantsColor,
+      hairStyle: profile.hairStyle,
+      hairColor: profile.hairColor,
+      accessory: profile.accessory,
+      entryDelay: 0,
+      spotIndex
+    },
+    patients.length
+  );
+}
+
+/**
+ * Automatically spawn new patients at regular intervals until waiting capacity is reached.
+ */
+function updateArrivalSystem(deltaTime) {
+  // Update entrance welcome ripples
+  for (let i = arrivalEffects.length - 1; i >= 0; i -= 1) {
+    arrivalEffects[i].age += deltaTime;
+    if (arrivalEffects[i].age >= arrivalEffects[i].duration) {
+      arrivalEffects.splice(i, 1);
+    }
+  }
+
+  // Wait until the initial Part 3 staggered arrivals have begun before spawning new arrivals
+  if (animationElapsed < 3.0) {
+    return;
+  }
+
+  if (patients.length >= MAX_WAITING_CAPACITY) {
+    return;
+  }
+
+  arrivalSpawnTimer += deltaTime;
+  if (arrivalSpawnTimer >= PATIENT_ARRIVAL_INTERVAL) {
+    arrivalSpawnTimer = 0;
+    const freeSpot = findAvailableWaitingSpotIndex();
+    if (freeSpot !== -1) {
+      const newPatient = generateNewPatient(freeSpot);
+      newPatient.visible = true;
+      newPatient.arrivalTriggered = true;
+      triggerArrivalEffect(newPatient);
+      patients.push(newPatient);
+    }
+  }
+}
 
 /**
  * Clamp a patient coordinate safely within the hospital interior bounds.
@@ -803,7 +1053,18 @@ function updatePatients(deltaTime) {
       return;
     }
 
-    patient.visible = true;
+    if (!patient.visible) {
+      patient.visible = true;
+    }
+
+    if (!patient.arrivalTriggered) {
+      patient.arrivalTriggered = true;
+      triggerArrivalEffect(patient);
+    }
+
+    if (patient.spawnProgress < 1) {
+      patient.spawnProgress = Math.min(1, patient.spawnProgress + deltaTime * 2.4);
+    }
 
     if (patient.state === "waiting") {
       patient.idlePhase += deltaTime * 3.2;
@@ -958,6 +1219,13 @@ function drawPatient(patient) {
   const walkBob = isWalking ? Math.abs(Math.sin(patient.walkPhase)) * 2.5 : Math.sin(patient.idlePhase) * 0.6;
   const footStride = isWalking ? Math.sin(patient.walkPhase) * 2.2 : 0;
   const armSwing = isWalking ? Math.sin(patient.walkPhase) * 1.8 : 0;
+  const popScale = 0.65 + 0.35 * patient.spawnProgress;
+
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, patient.spawnProgress * 1.4);
+  ctx.translate(patient.x, patient.y);
+  ctx.scale(popScale, popScale);
+  ctx.translate(-patient.x, -patient.y);
 
   const px = patient.x;
   const py = patient.y - walkBob;
@@ -1024,6 +1292,7 @@ function drawPatient(patient) {
 
   // Patient name label above character
   drawPatientLabel(px, patient.y - 25, patient.name, patient.shirtColor);
+  ctx.restore();
 }
 
 /**
@@ -1358,6 +1627,62 @@ function drawStaff() {
 }
 
 /**
+ * Draw expanding entrance welcome rings for arriving patients.
+ */
+function drawArrivalEffects() {
+  arrivalEffects.forEach((effect) => {
+    const progress = effect.age / effect.duration;
+    const radius = 12 + progress * 24;
+    const alpha = Math.max(0, 1 - progress);
+
+    ctx.save();
+    ctx.strokeStyle = effect.color;
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(effect.x, effect.y, radius, radius * 0.45, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
+/**
+ * Show a clear status banner in the central corridor when waiting area capacity is full.
+ */
+function drawWaitingFullBanner() {
+  if (!isWaitingAreaFull()) {
+    return;
+  }
+
+  const pulse = 0.88 + Math.sin(animationElapsed * 4) * 0.12;
+  const bannerX = 216;
+  const bannerY = 286;
+  const bannerW = 340;
+  const bannerH = 30;
+
+  ctx.save();
+  ctx.globalAlpha = pulse;
+  fillRoundedRect(bannerX + 2, bannerY + 2, bannerW, bannerH, 15, COLORS.shadow);
+  fillRoundedRect(bannerX, bannerY, bannerW, bannerH, 15, "#fff3f4", COLORS.emergencyRed, 2);
+
+  // Small alert icon circle
+  ctx.fillStyle = COLORS.emergencyRed;
+  ctx.beginPath();
+  ctx.arc(bannerX + 18, bannerY + 15, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = COLORS.white;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 11px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText("!", bannerX + 18, bannerY + 15.5);
+
+  ctx.fillStyle = "#9b1c26";
+  ctx.font = "bold 12px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText("Waiting Area Full! Max Capacity (8/8)", bannerX + 180, bannerY + 15.5);
+  ctx.restore();
+}
+
+/**
  * Render the complete hospital screen, staff, and active patient sprites.
  */
 function drawHospitalScreen() {
@@ -1374,12 +1699,14 @@ function drawHospitalScreen() {
   drawWaitingArea();
   drawStations();
   drawDecorations();
+  drawArrivalEffects();
   drawStaff();
   drawPatients();
+  drawWaitingFullBanner();
 }
 
 /**
- * Animation loop for patient entry movement, staff idle breathing, and blinking.
+ * Animation loop for patient arrivals, movement, staff idle breathing, and blinking.
  */
 function animationLoop(timestamp) {
   if (lastFrameTime === null) {
@@ -1390,6 +1717,7 @@ function animationLoop(timestamp) {
   const deltaTime = Math.min((timestamp - lastFrameTime) / 1000, 0.05);
   lastFrameTime = timestamp;
 
+  updateArrivalSystem(deltaTime);
   updatePatients(deltaTime);
   updateStaff(deltaTime);
   drawHospitalScreen();
