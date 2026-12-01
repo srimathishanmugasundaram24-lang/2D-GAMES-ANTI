@@ -710,12 +710,46 @@ function drawDecorations() {
 }
 
 // ============================================================================
-// PART 3 & PART 5: PATIENT SPRITES & AUTOMATIC ARRIVAL SYSTEM
+// PART 3, 5 & 6: PATIENT SPRITES, ARRIVAL SYSTEM & URGENCY SYSTEM
 // ============================================================================
 
 const PATIENT_WALK_SPEED = 105; // Pixels per second inside the lobby
 const MAX_WAITING_CAPACITY = 8;
 const PATIENT_ARRIVAL_INTERVAL = 2.8; // Seconds between automatic arrivals
+
+// Three urgency levels with green, yellow, and red visual indicators
+const URGENCY_LEVELS = ["LOW", "MEDIUM", "HIGH"];
+const URGENCY_CONFIG = {
+  LOW: {
+    level: "LOW",
+    label: "LOW",
+    dotColor: "#2f9e44",
+    bgColor: "#ebfbee",
+    borderColor: "#2f9e44",
+    textColor: "#1b5e20"
+  },
+  MEDIUM: {
+    level: "MEDIUM",
+    label: "MEDIUM",
+    dotColor: "#f59f00",
+    bgColor: "#fff3bf",
+    borderColor: "#e67700",
+    textColor: "#7c4a03"
+  },
+  HIGH: {
+    level: "HIGH",
+    label: "HIGH",
+    dotColor: "#e63946",
+    bgColor: "#e63946",
+    borderColor: "#9b1c26",
+    textColor: "#ffffff"
+  }
+};
+
+// Urgency data keyed by each patient's unique ID
+const patientUrgencyById = new Map();
+let selectedPatientId = null;
+let lastRenderedPanelSignature = "";
 
 // Organized non-overlapping waiting spots (chairs 0-5 plus 2 standing spots)
 const WAITING_SPOTS = [
@@ -724,8 +758,8 @@ const WAITING_SPOTS = [
     waypoints: [
       { x: 184, y: 496 },
       { x: 58, y: 490 },
-      { x: 58, y: 409 },
-      { x: 97, y: 409 }
+      { x: 58, y: 406 },
+      { x: 97, y: 406 }
     ]
   },
   {
@@ -733,8 +767,8 @@ const WAITING_SPOTS = [
     waypoints: [
       { x: 184, y: 496 },
       { x: 238, y: 490 },
-      { x: 238, y: 409 },
-      { x: 205, y: 409 }
+      { x: 238, y: 406 },
+      { x: 205, y: 406 }
     ]
   },
   {
@@ -742,8 +776,8 @@ const WAITING_SPOTS = [
     waypoints: [
       { x: 184, y: 496 },
       { x: 58, y: 490 },
-      { x: 58, y: 457 },
-      { x: 97, y: 457 }
+      { x: 58, y: 460 },
+      { x: 97, y: 460 }
     ]
   },
   {
@@ -751,8 +785,8 @@ const WAITING_SPOTS = [
     waypoints: [
       { x: 184, y: 496 },
       { x: 238, y: 490 },
-      { x: 238, y: 457 },
-      { x: 205, y: 457 }
+      { x: 238, y: 460 },
+      { x: 205, y: 460 }
     ]
   },
   {
@@ -760,7 +794,7 @@ const WAITING_SPOTS = [
     waypoints: [
       { x: 184, y: 496 },
       { x: 151, y: 490 },
-      { x: 151, y: 409 }
+      { x: 151, y: 406 }
     ]
   },
   {
@@ -768,7 +802,7 @@ const WAITING_SPOTS = [
     waypoints: [
       { x: 184, y: 496 },
       { x: 151, y: 490 },
-      { x: 151, y: 457 }
+      { x: 151, y: 460 }
     ]
   },
   {
@@ -778,7 +812,7 @@ const WAITING_SPOTS = [
       { x: 238, y: 490 },
       { x: 238, y: 396 },
       { x: 326, y: 396 },
-      { x: 326, y: 409 }
+      { x: 326, y: 406 }
     ]
   },
   {
@@ -790,7 +824,7 @@ const WAITING_SPOTS = [
   }
 ];
 
-// Four initial cartoon patients preserved from Part 3
+// Four initial cartoon patients preserved from Part 3 (with initial urgency levels)
 const PATIENT_DEFINITIONS = [
   {
     id: "patient-1",
@@ -801,6 +835,7 @@ const PATIENT_DEFINITIONS = [
     hairStyle: "puffs",
     hairColor: "#4a2c2a",
     accessory: "headband",
+    urgency: "HIGH",
     entryDelay: 0.2,
     spotIndex: 0
   },
@@ -813,6 +848,7 @@ const PATIENT_DEFINITIONS = [
     hairStyle: "spiky",
     hairColor: "#22223b",
     accessory: "glasses",
+    urgency: "LOW",
     entryDelay: 1.0,
     spotIndex: 1
   },
@@ -825,6 +861,7 @@ const PATIENT_DEFINITIONS = [
     hairStyle: "curly",
     hairColor: "#1f1a1c",
     accessory: "bandage",
+    urgency: "MEDIUM",
     entryDelay: 1.8,
     spotIndex: 2
   },
@@ -837,6 +874,7 @@ const PATIENT_DEFINITIONS = [
     hairStyle: "parted",
     hairColor: "#b5532c",
     accessory: "cap",
+    urgency: "LOW",
     entryDelay: 2.6,
     spotIndex: 3
   }
@@ -900,12 +938,51 @@ const NEW_PATIENT_PROFILES = [
   }
 ];
 
+function assignUrgencyLevel() {
+  const randomIndex = Math.floor(Math.random() * URGENCY_LEVELS.length);
+  return URGENCY_LEVELS[randomIndex];
+}
+
+function getPatientUrgency(patientId) {
+  return patientUrgencyById.get(patientId) || "LOW";
+}
+
+/**
+ * Update a patient's urgency level by unique ID and refresh displays immediately.
+ */
+function setPatientUrgency(patientId, urgencyLevel) {
+  if (!URGENCY_CONFIG[urgencyLevel]) {
+    return false;
+  }
+
+  patientUrgencyById.set(patientId, urgencyLevel);
+  const targetPatient = patients.find((patient) => patient.id === patientId);
+  if (targetPatient) {
+    targetPatient.urgency = urgencyLevel;
+  }
+
+  renderPatientInfoPanel(true);
+  drawHospitalScreen();
+  return true;
+}
+
+function cyclePatientUrgency(patientId) {
+  const current = getPatientUrgency(patientId);
+  const currentIndex = URGENCY_LEVELS.indexOf(current);
+  const nextUrgency = URGENCY_LEVELS[(currentIndex + 1) % URGENCY_LEVELS.length];
+  setPatientUrgency(patientId, nextUrgency);
+}
+
 function createPatientFromConfig(config, index) {
   const spot = WAITING_SPOTS[config.spotIndex];
   const waypoints = spot.waypoints.map((pt) => ({ ...pt }));
+  const urgency = URGENCY_CONFIG[config.urgency] ? config.urgency : assignUrgencyLevel();
+
+  patientUrgencyById.set(config.id, urgency);
 
   return {
     ...config,
+    urgency,
     waypoints,
     x: waypoints[0].x,
     y: waypoints[0].y,
@@ -991,6 +1068,7 @@ function generateNewPatient(spotIndex) {
       hairStyle: profile.hairStyle,
       hairColor: profile.hairColor,
       accessory: profile.accessory,
+      urgency: assignUrgencyLevel(),
       entryDelay: 0,
       spotIndex
     },
@@ -1103,13 +1181,12 @@ function updatePatients(deltaTime) {
 }
 
 /**
- * Draw a clean name tag pill above a patient character.
+ * Draw a clean name tag pill above a character.
  */
-function drawPatientLabel(x, y, name, accentColor) {
-  ctx.font = "bold 9.5px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+function drawPatientLabel(x, y, name, accentColor, pillH = 13, fontSize = 9.5) {
+  ctx.font = `bold ${fontSize}px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif`;
   const textWidth = ctx.measureText(name).width;
-  const pillW = Math.max(36, textWidth + 12);
-  const pillH = 13;
+  const pillW = Math.max(34, textWidth + 10);
 
   fillRoundedRect(
     x - pillW / 2,
@@ -1126,6 +1203,79 @@ function drawPatientLabel(x, y, name, accentColor) {
   ctx.textBaseline = "middle";
   ctx.fillStyle = COLORS.titleDark;
   ctx.fillText(name, x, y + 0.5);
+}
+
+/**
+ * Draw a color-coded urgency label (LOW green, MEDIUM yellow, HIGH red) near a patient.
+ */
+function drawPatientUrgencyBadge(x, y, urgencyLevel) {
+  const cfg = URGENCY_CONFIG[urgencyLevel] || URGENCY_CONFIG.LOW;
+  ctx.font = "bold 7.5px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  const textWidth = ctx.measureText(cfg.label).width;
+  const pillW = Math.max(30, textWidth + 16);
+  const pillH = 10;
+
+  fillRoundedRect(
+    x - pillW / 2,
+    y - pillH / 2,
+    pillW,
+    pillH,
+    5,
+    cfg.bgColor,
+    cfg.borderColor,
+    1.1
+  );
+
+  // Colored urgency dot inside the pill
+  const dotX = x - pillW / 2 + 6;
+  ctx.fillStyle = cfg.level === "HIGH" ? "#ffffff" : cfg.dotColor;
+  ctx.beginPath();
+  ctx.arc(dotX, y, 2.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = cfg.textColor;
+  ctx.fillText(cfg.label, x + 3.5, y + 0.4);
+}
+
+/**
+ * Draw extra visual alert effects so HIGH urgency patients stand out immediately.
+ */
+function drawHighUrgencyAlert(patient, px, headX, headY) {
+  const pulse = 0.5 + 0.5 * Math.sin(animationElapsed * 6 + patient.idlePhase);
+
+  // Pulsing red alert ring beneath/around the high-urgency patient
+  ctx.save();
+  ctx.strokeStyle = URGENCY_CONFIG.HIGH.dotColor;
+  ctx.globalAlpha = 0.35 + pulse * 0.45;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(px, patient.y + 8, 12 + pulse * 3.5, 5 + pulse * 1.5, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Pulsing red "!" badge near top-right of the patient's head
+  const badgeScale = 0.92 + pulse * 0.16;
+  const bx = headX + 10.5;
+  const by = headY - 8.5;
+  ctx.save();
+  ctx.translate(bx, by);
+  ctx.scale(badgeScale, badgeScale);
+  ctx.fillStyle = URGENCY_CONFIG.HIGH.dotColor;
+  ctx.beginPath();
+  ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = COLORS.white;
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  ctx.fillStyle = COLORS.white;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 7.5px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText("!", 0, 0.5);
+  ctx.restore();
 }
 
 /**
@@ -1231,6 +1381,16 @@ function drawPatient(patient) {
   const py = patient.y - walkBob;
   const headX = px;
   const headY = py - 9.5;
+  const urgency = getPatientUrgency(patient.id);
+
+  // Selected patient highlight ring
+  if (selectedPatientId === patient.id) {
+    ctx.strokeStyle = COLORS.blueAccent;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(px, patient.y + 8, 15, 6.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // Ground / seat shadow
   ctx.fillStyle = "rgba(22, 38, 54, 0.16)";
@@ -1290,8 +1450,14 @@ function drawPatient(patient) {
   drawPatientHair(headX, headY, patient.hairStyle, patient.hairColor);
   drawPatientAccessory(headX, headY, patient.accessory);
 
-  // Patient name label above character
-  drawPatientLabel(px, patient.y - 25, patient.name, patient.shirtColor);
+  // High-urgency pulsing indicator so critical patients stand out
+  if (urgency === "HIGH") {
+    drawHighUrgencyAlert(patient, px, headX, headY);
+  }
+
+  // Patient name label above character and urgency badge beneath
+  drawPatientLabel(px, patient.y - 24.5, patient.name, patient.shirtColor, 11, 8.5);
+  drawPatientUrgencyBadge(px, patient.y + 14, urgency);
   ctx.restore();
 }
 
@@ -1706,6 +1872,140 @@ function drawHospitalScreen() {
 }
 
 /**
+ * Update the Patient Information Panel whenever patient data or urgency changes.
+ */
+function renderPatientInfoPanel(force = false) {
+  if (typeof document === "undefined" || typeof document.getElementById !== "function") {
+    return;
+  }
+
+  const listEl = document.getElementById("patientList");
+  const countEl = document.getElementById("panelPatientCount");
+  if (!listEl || !countEl) {
+    return;
+  }
+
+  const visiblePatients = patients.filter((patient) => patient.visible);
+  const signature = visiblePatients
+    .map((p) => `${p.id}:${p.state}:${getPatientUrgency(p.id)}:${selectedPatientId === p.id}`)
+    .join("|");
+
+  if (!force && signature === lastRenderedPanelSignature) {
+    return;
+  }
+  lastRenderedPanelSignature = signature;
+
+  countEl.textContent = `${visiblePatients.length} / ${MAX_WAITING_CAPACITY}`;
+  countEl.classList.toggle("is-full", visiblePatients.length >= MAX_WAITING_CAPACITY);
+
+  if (visiblePatients.length === 0) {
+    listEl.innerHTML = '<li class="patient-empty">Waiting for patients to arrive...</li>';
+    return;
+  }
+
+  listEl.innerHTML = "";
+  visiblePatients.forEach((patient) => {
+    const urgency = getPatientUrgency(patient.id);
+    const urgencyClass = `urgency-${urgency.toLowerCase()}`;
+
+    const card = document.createElement("li");
+    card.className = `patient-card is-${urgency.toLowerCase()}`;
+    if (selectedPatientId === patient.id) {
+      card.classList.add("is-selected");
+    }
+    card.dataset.patientId = patient.id;
+
+    const meta = document.createElement("div");
+    meta.className = "patient-meta";
+
+    const nameRow = document.createElement("div");
+    nameRow.className = "patient-name-row";
+
+    const swatch = document.createElement("span");
+    swatch.className = "patient-color-swatch";
+    swatch.style.backgroundColor = patient.shirtColor;
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "patient-name";
+    nameEl.textContent = patient.name;
+
+    nameRow.appendChild(swatch);
+    nameRow.appendChild(nameEl);
+
+    const subRow = document.createElement("div");
+    subRow.className = "patient-sub-row";
+
+    const idTag = document.createElement("span");
+    idTag.className = "patient-id-tag";
+    idTag.textContent = patient.id;
+
+    const statusText = document.createElement("span");
+    statusText.textContent = patient.state === "entering" ? "Entering" : "Waiting";
+
+    subRow.appendChild(idTag);
+    subRow.appendChild(statusText);
+
+    meta.appendChild(nameRow);
+    meta.appendChild(subRow);
+
+    const urgencyBtn = document.createElement("button");
+    urgencyBtn.type = "button";
+    urgencyBtn.className = `urgency-pill ${urgencyClass}`;
+    urgencyBtn.textContent = urgency;
+    urgencyBtn.title = "Click to update urgency level";
+    urgencyBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      selectedPatientId = patient.id;
+      cyclePatientUrgency(patient.id);
+    });
+
+    card.addEventListener("click", () => {
+      selectedPatientId = patient.id;
+      renderPatientInfoPanel(true);
+      drawHospitalScreen();
+    });
+
+    card.appendChild(meta);
+    card.appendChild(urgencyBtn);
+    listEl.appendChild(card);
+  });
+}
+
+/**
+ * Select a patient when clicked directly on the HTML5 Canvas.
+ */
+function handleCanvasClick(event) {
+  if (!canvas) {
+    return;
+  }
+
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) {
+    return;
+  }
+
+  const clickX = ((event.clientX - rect.left) / rect.width) * GAME_WIDTH;
+  const clickY = ((event.clientY - rect.top) / rect.height) * GAME_HEIGHT;
+
+  let clickedPatient = null;
+  for (let i = patients.length - 1; i >= 0; i -= 1) {
+    const patient = patients[i];
+    if (!patient.visible) {
+      continue;
+    }
+    const dist = Math.hypot(clickX - patient.x, clickY - (patient.y - 4));
+    if (dist <= 20) {
+      clickedPatient = patient;
+      break;
+    }
+  }
+
+  selectedPatientId = clickedPatient ? clickedPatient.id : null;
+  renderPatientInfoPanel(true);
+  drawHospitalScreen();
+}
+
+/**
  * Animation loop for patient arrivals, movement, staff idle breathing, and blinking.
  */
 function animationLoop(timestamp) {
@@ -1720,6 +2020,7 @@ function animationLoop(timestamp) {
   updateArrivalSystem(deltaTime);
   updatePatients(deltaTime);
   updateStaff(deltaTime);
+  renderPatientInfoPanel(false);
   drawHospitalScreen();
 
   if (typeof requestAnimationFrame === "function") {
@@ -1729,6 +2030,12 @@ function animationLoop(timestamp) {
 
 function initGame() {
   resizeCanvas();
+  renderPatientInfoPanel(true);
+
+  if (canvas && typeof canvas.addEventListener === "function") {
+    canvas.addEventListener("click", handleCanvasClick);
+  }
+
   if (typeof requestAnimationFrame === "function") {
     requestAnimationFrame(animationLoop);
   }

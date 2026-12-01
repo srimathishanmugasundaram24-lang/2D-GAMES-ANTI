@@ -8,11 +8,36 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main class="game-wrapper">
-    <!-- HTML5 Canvas for the game screen -->
-    <canvas id="gameCanvas" aria-label="G0277 – Mini Hospital Game Screen">
-      Your browser does not support the HTML5 Canvas element.
-    </canvas>
+  <main class="game-layout">
+    <section class="game-wrapper">
+      <!-- HTML5 Canvas for the game screen -->
+      <canvas id="gameCanvas" aria-label="G0277 – Mini Hospital Game Screen">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+    </section>
+
+    <!-- Part 6: Patient Information Panel showing ID, name, and urgency -->
+    <aside class="patient-panel" aria-label="Patient Information Panel">
+      <div class="panel-header">
+        <div>
+          <h2>Patient Information</h2>
+          <p class="panel-subtitle">Waiting Area &amp; Urgency Status</p>
+        </div>
+        <span id="panelPatientCount" class="panel-count-badge">0 / 8</span>
+      </div>
+
+      <div class="urgency-legend" aria-label="Urgency Color Legend">
+        <span class="legend-item"><span class="urgency-dot urgency-low"></span>LOW</span>
+        <span class="legend-item"><span class="urgency-dot urgency-medium"></span>MEDIUM</span>
+        <span class="legend-item"><span class="urgency-dot urgency-high"></span>HIGH</span>
+      </div>
+
+      <ul id="patientList" class="patient-list">
+        <li class="patient-empty">Waiting for patients to arrive...</li>
+      </ul>
+
+      <p class="panel-hint">Click a patient or urgency badge to inspect or change urgency.</p>
+    </aside>
   </main>
 
   <!-- Connect external JavaScript file -->
