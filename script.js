@@ -1383,13 +1383,9 @@ function drawPatient(patient) {
   const headY = py - 9.5;
   const urgency = getPatientUrgency(patient.id);
 
-  // Selected patient highlight ring
+  // Selected patient highlight ring beneath character
   if (selectedPatientId === patient.id) {
-    ctx.strokeStyle = COLORS.blueAccent;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.ellipse(px, patient.y + 8, 15, 6.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    drawSelectedPatientHighlight(px, patient.y);
   }
 
   // Ground / seat shadow
@@ -1456,7 +1452,8 @@ function drawPatient(patient) {
   }
 
   // Patient name label above character and urgency badge beneath
-  drawPatientLabel(px, patient.y - 24.5, patient.name, patient.shirtColor, 11, 8.5);
+  const labelBorder = selectedPatientId === patient.id ? "#1d4ed8" : patient.shirtColor;
+  drawPatientLabel(px, patient.y - 24.5, patient.name, labelBorder, 11, 8.5);
   drawPatientUrgencyBadge(px, patient.y + 14, urgency);
   ctx.restore();
 }
@@ -1872,6 +1869,116 @@ function drawHospitalScreen() {
 }
 
 /**
+ * Draw a clear glowing highlight beneath the currently selected patient.
+ */
+function drawSelectedPatientHighlight(px, baseY) {
+  const pulse = 0.5 + 0.5 * Math.sin(animationElapsed * 5);
+
+  ctx.save();
+  ctx.fillStyle = "rgba(78, 168, 222, 0.24)";
+  ctx.beginPath();
+  ctx.ellipse(px, baseY + 8, 16, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#1d4ed8";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.ellipse(px, baseY + 8, 15 + pulse * 1.5, 6.5 + pulse * 0.8, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.ellipse(px, baseY + 8, 18.5, 8.5, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Return a readable status description for a patient.
+ */
+function getPatientStatusLabel(patient) {
+  return patient.state === "entering" ? "Entering Waiting Area" : "Waiting in Lobby";
+}
+
+/**
+ * Select a patient by ID (or pass null to clear selection) and sync UI + canvas.
+ */
+function selectPatient(patientId) {
+  if (patientId === null) {
+    selectedPatientId = null;
+  } else {
+    const exists = patients.some((patient) => patient.id === patientId && patient.visible);
+    selectedPatientId = exists ? patientId : null;
+  }
+
+  renderPatientInfoPanel(true);
+  drawHospitalScreen();
+}
+
+/**
+ * Update the Selected Patient details box inside the right-side information panel.
+ */
+function renderSelectedPatientDetails() {
+  const noSelectionEl = document.getElementById("noSelectionMessage");
+  const detailsEl = document.getElementById("selectedPatientDetails");
+  if (!noSelectionEl || !detailsEl) {
+    return;
+  }
+
+  const selectedPatient = patients.find(
+    (patient) => patient.id === selectedPatientId && patient.visible
+  );
+
+  if (!selectedPatient) {
+    noSelectionEl.classList.remove("is-hidden");
+    detailsEl.classList.add("is-hidden");
+    return;
+  }
+
+  noSelectionEl.classList.add("is-hidden");
+  detailsEl.classList.remove("is-hidden");
+
+  const swatchEl = document.getElementById("detailPatientSwatch");
+  const nameEl = document.getElementById("detailPatientName");
+  const idEl = document.getElementById("detailPatientId");
+  const statusEl = document.getElementById("detailPatientStatus");
+  const urgencyEl = document.getElementById("detailPatientUrgency");
+
+  const urgency = getPatientUrgency(selectedPatient.id);
+  const urgencyClass = `urgency-${urgency.toLowerCase()}`;
+
+  if (swatchEl) {
+    swatchEl.style.backgroundColor = selectedPatient.shirtColor;
+  }
+  if (nameEl) {
+    nameEl.textContent = selectedPatient.name;
+  }
+  if (idEl) {
+    idEl.textContent = selectedPatient.id;
+  }
+  if (statusEl) {
+    statusEl.textContent = getPatientStatusLabel(selectedPatient);
+  }
+  if (urgencyEl) {
+    urgencyEl.textContent = urgency;
+    urgencyEl.className = `urgency-pill ${urgencyClass}`;
+  }
+
+  if (typeof document.querySelectorAll === "function") {
+    const buttons = document.querySelectorAll(".urgency-btn[data-urgency]");
+    buttons.forEach((btn) => {
+      const isMatch = btn.dataset.urgency === urgency;
+      btn.classList.toggle("is-active", isMatch);
+      if (typeof btn.setAttribute === "function") {
+        btn.setAttribute("aria-pressed", String(isMatch));
+      }
+    });
+  }
+}
+
+/**
  * Update the Patient Information Panel whenever patient data or urgency changes.
  */
 function renderPatientInfoPanel(force = false) {
@@ -1886,9 +1993,10 @@ function renderPatientInfoPanel(force = false) {
   }
 
   const visiblePatients = patients.filter((patient) => patient.visible);
-  const signature = visiblePatients
-    .map((p) => `${p.id}:${p.state}:${getPatientUrgency(p.id)}:${selectedPatientId === p.id}`)
-    .join("|");
+  const signature = [
+    selectedPatientId || "none",
+    ...visiblePatients.map((p) => `${p.id}:${p.state}:${getPatientUrgency(p.id)}`)
+  ].join("|");
 
   if (!force && signature === lastRenderedPanelSignature) {
     return;
@@ -1897,6 +2005,8 @@ function renderPatientInfoPanel(force = false) {
 
   countEl.textContent = `${visiblePatients.length} / ${MAX_WAITING_CAPACITY}`;
   countEl.classList.toggle("is-full", visiblePatients.length >= MAX_WAITING_CAPACITY);
+
+  renderSelectedPatientDetails();
 
   if (visiblePatients.length === 0) {
     listEl.innerHTML = '<li class="patient-empty">Waiting for patients to arrive...</li>';
@@ -1948,61 +2058,112 @@ function renderPatientInfoPanel(force = false) {
     meta.appendChild(nameRow);
     meta.appendChild(subRow);
 
-    const urgencyBtn = document.createElement("button");
-    urgencyBtn.type = "button";
-    urgencyBtn.className = `urgency-pill ${urgencyClass}`;
-    urgencyBtn.textContent = urgency;
-    urgencyBtn.title = "Click to update urgency level";
-    urgencyBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      selectedPatientId = patient.id;
-      cyclePatientUrgency(patient.id);
-    });
+    const urgencyBadge = document.createElement("span");
+    urgencyBadge.className = `urgency-pill ${urgencyClass}`;
+    urgencyBadge.textContent = urgency;
 
     card.addEventListener("click", () => {
-      selectedPatientId = patient.id;
-      renderPatientInfoPanel(true);
-      drawHospitalScreen();
+      selectPatient(patient.id);
     });
 
     card.appendChild(meta);
-    card.appendChild(urgencyBtn);
+    card.appendChild(urgencyBadge);
     listEl.appendChild(card);
   });
+}
+
+/**
+ * Convert a pointer event on the canvas into logical (960x540) coordinates.
+ */
+function getLogicalCanvasPoint(event) {
+  if (!canvas) {
+    return null;
+  }
+
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) {
+    return null;
+  }
+
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * GAME_WIDTH,
+    y: ((event.clientY - rect.top) / rect.height) * GAME_HEIGHT
+  };
+}
+
+/**
+ * Find the visible patient under a logical canvas point, or null if none.
+ */
+function getPatientAtCanvasPoint(x, y) {
+  const frontToBack = patients
+    .filter((patient) => patient.visible)
+    .sort((a, b) => b.y - a.y);
+
+  for (let i = 0; i < frontToBack.length; i += 1) {
+    const patient = frontToBack[i];
+    const withinX = Math.abs(x - patient.x) <= 20;
+    const withinY = y >= patient.y - 32 && y <= patient.y + 20;
+    if (withinX && withinY) {
+      return patient;
+    }
+  }
+  return null;
 }
 
 /**
  * Select a patient when clicked directly on the HTML5 Canvas.
  */
 function handleCanvasClick(event) {
-  if (!canvas) {
+  const point = getLogicalCanvasPoint(event);
+  if (!point) {
     return;
   }
 
-  const rect = canvas.getBoundingClientRect();
-  if (rect.width === 0 || rect.height === 0) {
+  const clickedPatient = getPatientAtCanvasPoint(point.x, point.y);
+  selectPatient(clickedPatient ? clickedPatient.id : null);
+}
+
+/**
+ * Update cursor style when hovering over a clickable patient on the canvas.
+ */
+function handleCanvasMouseMove(event) {
+  if (!canvas || !canvas.style) {
+    return;
+  }
+  const point = getLogicalCanvasPoint(event);
+  const hovered = point ? getPatientAtCanvasPoint(point.x, point.y) : null;
+  canvas.style.cursor = hovered ? "pointer" : "default";
+}
+
+/**
+ * Wire up the urgency change buttons and clear-selection button in the panel.
+ */
+function bindPatientPanelControls() {
+  if (typeof document === "undefined") {
     return;
   }
 
-  const clickX = ((event.clientX - rect.left) / rect.width) * GAME_WIDTH;
-  const clickY = ((event.clientY - rect.top) / rect.height) * GAME_HEIGHT;
-
-  let clickedPatient = null;
-  for (let i = patients.length - 1; i >= 0; i -= 1) {
-    const patient = patients[i];
-    if (!patient.visible) {
-      continue;
-    }
-    const dist = Math.hypot(clickX - patient.x, clickY - (patient.y - 4));
-    if (dist <= 20) {
-      clickedPatient = patient;
-      break;
+  if (typeof document.getElementById === "function") {
+    const clearBtn = document.getElementById("clearSelectionBtn");
+    if (clearBtn && typeof clearBtn.addEventListener === "function") {
+      clearBtn.addEventListener("click", () => {
+        selectPatient(null);
+      });
     }
   }
 
-  selectedPatientId = clickedPatient ? clickedPatient.id : null;
-  renderPatientInfoPanel(true);
-  drawHospitalScreen();
+  if (typeof document.querySelectorAll === "function") {
+    const urgencyButtons = document.querySelectorAll(".urgency-btn[data-urgency]");
+    urgencyButtons.forEach((btn) => {
+      if (typeof btn.addEventListener === "function") {
+        btn.addEventListener("click", () => {
+          if (selectedPatientId) {
+            setPatientUrgency(selectedPatientId, btn.dataset.urgency);
+          }
+        });
+      }
+    });
+  }
 }
 
 /**
@@ -2030,10 +2191,12 @@ function animationLoop(timestamp) {
 
 function initGame() {
   resizeCanvas();
+  bindPatientPanelControls();
   renderPatientInfoPanel(true);
 
   if (canvas && typeof canvas.addEventListener === "function") {
     canvas.addEventListener("click", handleCanvasClick);
+    canvas.addEventListener("mousemove", handleCanvasMouseMove);
   }
 
   if (typeof requestAnimationFrame === "function") {

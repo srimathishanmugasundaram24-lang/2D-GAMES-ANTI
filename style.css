@@ -30,7 +30,7 @@ body {
 
 /* Responsive container that keeps the 16:9 game aspect ratio */
 .game-wrapper {
-  width: min(980px, calc(100vw - 340px), calc(92dvh * 16 / 9));
+  width: min(960px, calc(100vw - 360px), calc(92dvh * 16 / 9));
   aspect-ratio: 16 / 9;
   display: flex;
   align-items: center;
@@ -47,18 +47,17 @@ body {
   border: 3px solid #7ec8e3;
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
   background-color: #eef7fa;
-  cursor: pointer;
 }
 
 /* Patient Information Panel */
 .patient-panel {
-  width: 300px;
-  max-height: calc(min(980px, calc(100vw - 340px), calc(92dvh * 16 / 9)) * 9 / 16);
+  width: 320px;
+  max-height: calc(min(960px, calc(100vw - 360px), calc(92dvh * 16 / 9)) * 9 / 16);
   background-color: #f6fbfd;
   border: 3px solid #7ec8e3;
   border-radius: 14px;
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.3);
-  padding: 14px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -70,17 +69,17 @@ body {
   justify-content: space-between;
   gap: 8px;
   border-bottom: 2px solid #d5eaf3;
-  padding-bottom: 10px;
+  padding-bottom: 8px;
 }
 
 .panel-header h2 {
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   color: #162636;
   line-height: 1.2;
 }
 
 .panel-subtitle {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: #4a6678;
   margin-top: 2px;
 }
@@ -90,7 +89,7 @@ body {
   color: #2f855a;
   border: 1.5px solid #74c69d;
   border-radius: 999px;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
   padding: 4px 10px;
   white-space: nowrap;
@@ -102,15 +101,175 @@ body {
   border-color: #e63946;
 }
 
-.urgency-legend {
+/* Selected Patient Details Box */
+.selected-box {
+  background-color: #ffffff;
+  border: 1.5px solid #cde4ef;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+.no-selection-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+  padding: 10px 6px;
+  color: #4a6678;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.no-selection-msg strong {
+  color: #162636;
+  font-size: 0.85rem;
+}
+
+.selected-details {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.selected-top-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background-color: #ffffff;
-  border: 1.5px solid #d5eaf3;
-  border-radius: 10px;
-  padding: 6px 10px;
-  font-size: 0.74rem;
+  gap: 8px;
+}
+
+.selected-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.detail-name {
+  font-size: 0.94rem;
+  color: #162636;
+  line-height: 1.15;
+}
+
+.clear-btn {
+  background-color: #edf5f9;
+  color: #2b4c65;
+  border: 1px solid #bfd8e6;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.clear-btn:hover {
+  background-color: #dcecf4;
+}
+
+.detail-info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background-color: #f4fafd;
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+
+.detail-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.detail-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #5c7687;
+}
+
+.detail-value {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #162636;
+}
+
+.urgency-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.urgency-btn-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.urgency-btn {
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 6px 4px;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  opacity: 0.78;
+}
+
+.urgency-btn:hover {
+  opacity: 1;
+  transform: translateY(-1px);
+}
+
+.urgency-btn.is-active {
+  opacity: 1;
+  box-shadow: 0 0 0 2px #162636;
+}
+
+.urgency-btn.urgency-low {
+  background-color: #ebfbee;
+  border-color: #2f9e44;
+  color: #1b5e20;
+}
+
+.urgency-btn.urgency-medium {
+  background-color: #fff3bf;
+  border-color: #e67700;
+  color: #7c4a03;
+}
+
+.urgency-btn.urgency-high {
+  background-color: #e63946;
+  border-color: #b0212d;
+  color: #ffffff;
+}
+
+/* Patient List Header & Legend */
+.list-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.list-title {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #2b4c65;
+}
+
+.urgency-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.68rem;
   font-weight: 700;
   color: #2b4c65;
 }
@@ -118,12 +277,12 @@ body {
 .legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .urgency-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   display: inline-block;
 }
@@ -144,17 +303,18 @@ body {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
   overflow-y: auto;
   flex: 1;
+  min-height: 110px;
   padding-right: 2px;
 }
 
 .patient-empty {
   text-align: center;
   color: #5c7687;
-  font-size: 0.84rem;
-  padding: 20px 8px;
+  font-size: 0.82rem;
+  padding: 18px 8px;
 }
 
 .patient-card {
@@ -165,9 +325,9 @@ body {
   background-color: #ffffff;
   border: 1.5px solid #d5eaf3;
   border-radius: 10px;
-  padding: 8px 10px;
+  padding: 7px 9px;
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .patient-card:hover {
@@ -177,8 +337,8 @@ body {
 
 .patient-card.is-selected {
   border-color: #2b7a9b;
-  background-color: #e6f4fb;
-  box-shadow: 0 2px 8px rgba(43, 122, 155, 0.15);
+  background-color: #e2f2fb;
+  box-shadow: 0 2px 8px rgba(43, 122, 155, 0.18);
 }
 
 .patient-card.is-high {
@@ -207,15 +367,15 @@ body {
 }
 
 .patient-color-swatch {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   border: 1.2px solid #2b3a4a;
   flex-shrink: 0;
 }
 
 .patient-name {
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 700;
   color: #162636;
   white-space: nowrap;
@@ -227,7 +387,7 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: #5c7687;
 }
 
@@ -236,24 +396,18 @@ body {
   color: #2b4c65;
   border-radius: 4px;
   padding: 1px 5px;
+  font-size: 0.7rem;
   font-weight: 600;
 }
 
 .urgency-pill {
   border: 1.5px solid transparent;
   border-radius: 999px;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 800;
-  padding: 4px 9px;
-  cursor: pointer;
+  padding: 3px 8px;
   letter-spacing: 0.03em;
   flex-shrink: 0;
-  transition: transform 0.12s ease, filter 0.12s ease;
-}
-
-.urgency-pill:hover {
-  transform: scale(1.04);
-  filter: brightness(0.97);
 }
 
 .urgency-pill.urgency-low {
@@ -274,14 +428,6 @@ body {
   color: #ffffff;
 }
 
-.panel-hint {
-  font-size: 0.72rem;
-  color: #5c7687;
-  text-align: center;
-  border-top: 1px solid #d5eaf3;
-  padding-top: 8px;
-}
-
 /* Stack canvas above panel cleanly on smaller screens */
 @media (max-width: 1080px) {
   .game-layout {
@@ -290,11 +436,11 @@ body {
   }
 
   .game-wrapper {
-    width: min(960px, calc(100vw - 24px), calc(78dvh * 16 / 9));
+    width: min(960px, calc(100vw - 24px), calc(74dvh * 16 / 9));
   }
 
   .patient-panel {
     width: min(960px, calc(100vw - 24px));
-    max-height: 280px;
+    max-height: 360px;
   }
 }

@@ -16,27 +16,71 @@
       </canvas>
     </section>
 
-    <!-- Part 6: Patient Information Panel showing ID, name, and urgency -->
+    <!-- Part 6 & 7: Interactive Patient Information Panel -->
     <aside class="patient-panel" aria-label="Patient Information Panel">
       <div class="panel-header">
         <div>
           <h2>Patient Information</h2>
-          <p class="panel-subtitle">Waiting Area &amp; Urgency Status</p>
+          <p class="panel-subtitle">Select &amp; Manage Urgency</p>
         </div>
         <span id="panelPatientCount" class="panel-count-badge">0 / 8</span>
       </div>
 
-      <div class="urgency-legend" aria-label="Urgency Color Legend">
-        <span class="legend-item"><span class="urgency-dot urgency-low"></span>LOW</span>
-        <span class="legend-item"><span class="urgency-dot urgency-medium"></span>MEDIUM</span>
-        <span class="legend-item"><span class="urgency-dot urgency-high"></span>HIGH</span>
+      <!-- Selected Patient Details Card -->
+      <section id="selectedPatientBox" class="selected-box" aria-live="polite">
+        <div id="noSelectionMessage" class="no-selection-msg">
+          <strong>No patient selected</strong>
+          <span>Click any patient in the waiting area or select one from the list below.</span>
+        </div>
+
+        <div id="selectedPatientDetails" class="selected-details is-hidden">
+          <div class="selected-top-row">
+            <div class="selected-identity">
+              <span id="detailPatientSwatch" class="patient-color-swatch"></span>
+              <div>
+                <h3 id="detailPatientName" class="detail-name">Patient Name</h3>
+                <span id="detailPatientId" class="patient-id-tag">patient-1</span>
+              </div>
+            </div>
+            <button id="clearSelectionBtn" type="button" class="clear-btn" title="Deselect patient">
+              Clear
+            </button>
+          </div>
+
+          <div class="detail-info-grid">
+            <div class="detail-field">
+              <span class="detail-label">Status</span>
+              <span id="detailPatientStatus" class="detail-value">Waiting</span>
+            </div>
+            <div class="detail-field">
+              <span class="detail-label">Urgency</span>
+              <span id="detailPatientUrgency" class="urgency-pill urgency-low">LOW</span>
+            </div>
+          </div>
+
+          <div class="urgency-controls">
+            <span class="detail-label">Change Urgency</span>
+            <div class="urgency-btn-group" role="group" aria-label="Change patient urgency">
+              <button type="button" class="urgency-btn urgency-low" data-urgency="LOW">LOW</button>
+              <button type="button" class="urgency-btn urgency-medium" data-urgency="MEDIUM">MEDIUM</button>
+              <button type="button" class="urgency-btn urgency-high" data-urgency="HIGH">HIGH</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="list-section-header">
+        <span class="list-title">Patients in Hospital</span>
+        <div class="urgency-legend" aria-label="Urgency Color Legend">
+          <span class="legend-item"><span class="urgency-dot urgency-low"></span>LOW</span>
+          <span class="legend-item"><span class="urgency-dot urgency-medium"></span>MED</span>
+          <span class="legend-item"><span class="urgency-dot urgency-high"></span>HIGH</span>
+        </div>
       </div>
 
       <ul id="patientList" class="patient-list">
         <li class="patient-empty">Waiting for patients to arrive...</li>
       </ul>
-
-      <p class="panel-hint">Click a patient or urgency badge to inspect or change urgency.</p>
     </aside>
   </main>
 
