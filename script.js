@@ -688,8 +688,359 @@ function drawDecorations() {
   drawPlant(334, 486);
 }
 
+// ============================================================================
+// PART 3: PATIENT SPRITES & ENTRY ANIMATION
+// ============================================================================
+
+const PATIENT_WALK_SPEED = 95; // Pixels per second inside the lobby
+
+// Four unique cartoon patients who enter from the entrance and sit in the waiting area
+const PATIENT_DEFINITIONS = [
+  {
+    id: "patient-1",
+    name: "Maya",
+    skinTone: "#f5cfa0",
+    shirtColor: "#ff758f",
+    pantsColor: "#3d5a80",
+    hairStyle: "puffs",
+    hairColor: "#4a2c2a",
+    accessory: "headband",
+    entryDelay: 0.2,
+    waypoints: [
+      { x: 184, y: 496 },
+      { x: 58, y: 490 },
+      { x: 58, y: 409 },
+      { x: 97, y: 409 }
+    ]
+  },
+  {
+    id: "patient-2",
+    name: "Leo",
+    skinTone: "#d49a6a",
+    shirtColor: "#4ea8de",
+    pantsColor: "#2b4c65",
+    hairStyle: "spiky",
+    hairColor: "#22223b",
+    accessory: "glasses",
+    entryDelay: 1.0,
+    waypoints: [
+      { x: 184, y: 496 },
+      { x: 238, y: 490 },
+      { x: 238, y: 409 },
+      { x: 205, y: 409 }
+    ]
+  },
+  {
+    id: "patient-3",
+    name: "Aria",
+    skinTone: "#8d5524",
+    shirtColor: "#f4b942",
+    pantsColor: "#2a9d8f",
+    hairStyle: "curly",
+    hairColor: "#1f1a1c",
+    accessory: "bandage",
+    entryDelay: 1.8,
+    waypoints: [
+      { x: 184, y: 496 },
+      { x: 58, y: 490 },
+      { x: 58, y: 457 },
+      { x: 97, y: 457 }
+    ]
+  },
+  {
+    id: "patient-4",
+    name: "Noah",
+    skinTone: "#fbdcc4",
+    shirtColor: "#52b788",
+    pantsColor: "#457b9d",
+    hairStyle: "parted",
+    hairColor: "#b5532c",
+    accessory: "cap",
+    entryDelay: 2.6,
+    waypoints: [
+      { x: 184, y: 496 },
+      { x: 238, y: 490 },
+      { x: 238, y: 457 },
+      { x: 205, y: 457 }
+    ]
+  }
+];
+
+function createPatients() {
+  return PATIENT_DEFINITIONS.map((def, index) => ({
+    ...def,
+    x: def.waypoints[0].x,
+    y: def.waypoints[0].y,
+    waypointIndex: 1,
+    state: "entering",
+    visible: false,
+    walkPhase: 0,
+    idlePhase: index * 1.3
+  }));
+}
+
+const patients = createPatients();
+let animationElapsed = 0;
+let lastFrameTime = null;
+
 /**
- * Render the complete Part 2 hospital screen.
+ * Clamp a patient coordinate safely within the hospital interior bounds.
+ */
+function clampToHospitalBounds(patient) {
+  const floor = HOSPITAL_LAYOUT.floor;
+  patient.x = Math.max(floor.x + 16, Math.min(floor.x + floor.w - 16, patient.x));
+  patient.y = Math.max(floor.y + 34, Math.min(floor.y + floor.h - 14, patient.y));
+}
+
+/**
+ * Update entry animations and seated idle breathing for all patients.
+ */
+function updatePatients(deltaTime) {
+  animationElapsed += deltaTime;
+
+  patients.forEach((patient) => {
+    if (animationElapsed < patient.entryDelay) {
+      return;
+    }
+
+    patient.visible = true;
+
+    if (patient.state === "waiting") {
+      patient.idlePhase += deltaTime * 3.2;
+      return;
+    }
+
+    const target = patient.waypoints[patient.waypointIndex];
+    if (!target) {
+      patient.state = "waiting";
+      patient.walkPhase = 0;
+      return;
+    }
+
+    const dx = target.x - patient.x;
+    const dy = target.y - patient.y;
+    const distance = Math.hypot(dx, dy);
+    const step = PATIENT_WALK_SPEED * deltaTime;
+
+    if (distance <= step) {
+      patient.x = target.x;
+      patient.y = target.y;
+      patient.waypointIndex += 1;
+
+      if (patient.waypointIndex >= patient.waypoints.length) {
+        patient.state = "waiting";
+        patient.walkPhase = 0;
+      }
+    } else {
+      patient.x += (dx / distance) * step;
+      patient.y += (dy / distance) * step;
+      patient.walkPhase += deltaTime * 12;
+    }
+
+    clampToHospitalBounds(patient);
+  });
+}
+
+/**
+ * Draw a clean name tag pill above a patient character.
+ */
+function drawPatientLabel(x, y, name, accentColor) {
+  ctx.font = "bold 9.5px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  const textWidth = ctx.measureText(name).width;
+  const pillW = Math.max(36, textWidth + 12);
+  const pillH = 13;
+
+  fillRoundedRect(
+    x - pillW / 2,
+    y - pillH / 2,
+    pillW,
+    pillH,
+    6,
+    "rgba(255, 255, 255, 0.94)",
+    accentColor,
+    1.3
+  );
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = COLORS.titleDark;
+  ctx.fillText(name, x, y + 0.5);
+}
+
+/**
+ * Draw distinct cartoon hairstyles for each patient.
+ */
+function drawPatientHair(headX, headY, hairStyle, hairColor) {
+  ctx.fillStyle = hairColor;
+
+  if (hairStyle === "puffs") {
+    // Side hair puffs and bangs
+    ctx.beginPath();
+    ctx.arc(headX - 8, headY - 5, 4.2, 0, Math.PI * 2);
+    ctx.arc(headX + 8, headY - 5, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(headX, headY - 2, 8.6, Math.PI, Math.PI * 2);
+    ctx.fill();
+  } else if (hairStyle === "spiky") {
+    // Spiky hair crown
+    ctx.beginPath();
+    ctx.moveTo(headX - 8.5, headY - 2);
+    ctx.lineTo(headX - 7, headY - 11);
+    ctx.lineTo(headX - 3, headY - 7.5);
+    ctx.lineTo(headX, headY - 12.5);
+    ctx.lineTo(headX + 3.5, headY - 7.5);
+    ctx.lineTo(headX + 7.5, headY - 11);
+    ctx.lineTo(headX + 8.5, headY - 2);
+    ctx.closePath();
+    ctx.fill();
+  } else if (hairStyle === "curly") {
+    // Fluffy curls around the top and sides
+    const curls = [
+      [-7.5, -3],
+      [-5.5, -7.5],
+      [0, -9],
+      [5.5, -7.5],
+      [7.5, -3]
+    ];
+    curls.forEach(([ox, oy]) => {
+      ctx.beginPath();
+      ctx.arc(headX + ox, headY + oy, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else {
+    // Neat side-parted hair
+    ctx.beginPath();
+    ctx.arc(headX, headY - 2, 8.6, Math.PI * 1.02, Math.PI * 1.98);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(headX - 2, headY - 6.5, 5.5, 3, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/**
+ * Draw patient accessories (glasses, headband, bandage, or cap).
+ */
+function drawPatientAccessory(headX, headY, accessory) {
+  if (accessory === "headband") {
+    ctx.strokeStyle = COLORS.tealAccent;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(headX, headY - 1.5, 8.2, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+  } else if (accessory === "glasses") {
+    ctx.strokeStyle = "#2b3a4a";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(headX - 3.2, headY + 0.2, 2.7, 0, Math.PI * 2);
+    ctx.moveTo(headX - 0.5, headY + 0.2);
+    ctx.lineTo(headX + 0.5, headY + 0.2);
+    ctx.arc(headX + 3.2, headY + 0.2, 2.7, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (accessory === "bandage") {
+    fillRoundedRect(headX + 2.2, headY + 1.5, 4.6, 2.6, 1, "#ffffff", "#d0dce2", 0.8);
+  } else if (accessory === "cap") {
+    ctx.fillStyle = "#3a86ff";
+    ctx.beginPath();
+    ctx.arc(headX, headY - 3, 8.8, Math.PI, Math.PI * 2);
+    ctx.fill();
+    // Cap brim
+    fillRoundedRect(headX - 6, headY - 5, 13.5, 3, 1.5, "#1d4ed8");
+  }
+}
+
+/**
+ * Draw a single 2D cartoon patient sprite at its current position.
+ */
+function drawPatient(patient) {
+  const isWalking = patient.state === "entering";
+  const walkBob = isWalking ? Math.abs(Math.sin(patient.walkPhase)) * 2.5 : Math.sin(patient.idlePhase) * 0.6;
+  const footStride = isWalking ? Math.sin(patient.walkPhase) * 2.2 : 0;
+  const armSwing = isWalking ? Math.sin(patient.walkPhase) * 1.8 : 0;
+
+  const px = patient.x;
+  const py = patient.y - walkBob;
+  const headX = px;
+  const headY = py - 9.5;
+
+  // Ground / seat shadow
+  ctx.fillStyle = "rgba(22, 38, 54, 0.16)";
+  ctx.beginPath();
+  ctx.ellipse(px, patient.y + 10.5, 8.5, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Legs & shoes
+  fillRoundedRect(px - 6, py + 5 + footStride * 0.5, 5, 6, 2, patient.pantsColor);
+  fillRoundedRect(px + 1, py + 5 - footStride * 0.5, 5, 6, 2, patient.pantsColor);
+  fillRoundedRect(px - 6.5, py + 9 + footStride * 0.5, 5.5, 3, 1.5, "#2b3a4a");
+  fillRoundedRect(px + 1, py + 9 - footStride * 0.5, 5.5, 3, 1.5, "#2b3a4a");
+
+  // Arms
+  fillRoundedRect(px - 10.5, py - 1 - armSwing, 3.5, 8, 1.8, patient.skinTone, "#2b3a4a", 1);
+  fillRoundedRect(px + 7, py - 1 + armSwing, 3.5, 8, 1.8, patient.skinTone, "#2b3a4a", 1);
+
+  // Shirt / torso
+  fillRoundedRect(px - 7.5, py - 2, 15, 10.5, 4, patient.shirtColor, "#2b3a4a", 1.3);
+  // White collar highlight
+  ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+  ctx.beginPath();
+  ctx.arc(px, py - 1.5, 3, 0, Math.PI);
+  ctx.fill();
+
+  // Head
+  ctx.fillStyle = patient.skinTone;
+  ctx.beginPath();
+  ctx.arc(headX, headY, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#2b3a4a";
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+
+  // Cheeks
+  ctx.fillStyle = "rgba(255, 130, 140, 0.45)";
+  ctx.beginPath();
+  ctx.arc(headX - 4.6, headY + 2.2, 1.7, 0, Math.PI * 2);
+  ctx.arc(headX + 4.6, headY + 2.2, 1.7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes
+  ctx.fillStyle = "#1d2d3a";
+  ctx.beginPath();
+  ctx.arc(headX - 3.1, headY + 0.2, 1.3, 0, Math.PI * 2);
+  ctx.arc(headX + 3.1, headY + 0.2, 1.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Friendly expression mouth
+  ctx.strokeStyle = "#5c3a2e";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(headX, headY + 2.6, 2.2, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+
+  // Hair and unique accessory
+  drawPatientHair(headX, headY, patient.hairStyle, patient.hairColor);
+  drawPatientAccessory(headX, headY, patient.accessory);
+
+  // Patient name label above character
+  drawPatientLabel(px, patient.y - 25, patient.name, patient.shirtColor);
+}
+
+/**
+ * Draw all visible patients sorted top-to-bottom for clean layering.
+ */
+function drawPatients() {
+  const visiblePatients = patients
+    .filter((patient) => patient.visible)
+    .sort((a, b) => a.y - b.y);
+
+  visiblePatients.forEach((patient) => {
+    drawPatient(patient);
+  });
+}
+
+/**
+ * Render the complete hospital screen and active patient sprites.
  */
 function drawHospitalScreen() {
   if (!ctx) {
@@ -705,12 +1056,40 @@ function drawHospitalScreen() {
   drawWaitingArea();
   drawStations();
   drawDecorations();
+  drawPatients();
+}
+
+/**
+ * Animation loop for patient entry movement and idle breathing.
+ */
+function animationLoop(timestamp) {
+  if (lastFrameTime === null) {
+    lastFrameTime = timestamp;
+  }
+
+  // Cap delta time so switching tabs never causes sudden jumps
+  const deltaTime = Math.min((timestamp - lastFrameTime) / 1000, 0.05);
+  lastFrameTime = timestamp;
+
+  updatePatients(deltaTime);
+  drawHospitalScreen();
+
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(animationLoop);
+  }
+}
+
+function initGame() {
+  resizeCanvas();
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(animationLoop);
+  }
 }
 
 // Re-render cleanly when the window resizes or the page finishes loading
 window.addEventListener("resize", resizeCanvas);
 if (document.readyState === "loading") {
-  window.addEventListener("DOMContentLoaded", resizeCanvas);
+  window.addEventListener("DOMContentLoaded", initGame);
 } else {
-  resizeCanvas();
+  initGame();
 }
