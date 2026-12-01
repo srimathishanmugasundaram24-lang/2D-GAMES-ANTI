@@ -1039,8 +1039,326 @@ function drawPatients() {
   });
 }
 
+// ============================================================================
+// PART 4: DOCTOR AND NURSE SPRITES
+// ============================================================================
+
+// Two unique doctors near DOCTOR STATION and two unique nurses near NURSE STATION
+const STAFF_DEFINITIONS = [
+  {
+    id: "doctor-1",
+    role: "doctor",
+    name: "Dr. Ethan",
+    x: 847,
+    y: 466,
+    skinTone: "#f5cfa0",
+    innerShirtColor: "#2b7a9b",
+    pantsColor: "#2b4c65",
+    hairStyle: "parted",
+    hairColor: "#3d2b1f",
+    accessory: "glasses",
+    badgeColor: "#4ea8de",
+    blinkInterval: 3.4,
+    idleOffset: 0.2
+  },
+  {
+    id: "doctor-2",
+    role: "doctor",
+    name: "Dr. Priya",
+    x: 788,
+    y: 308,
+    skinTone: "#c68642",
+    innerShirtColor: "#2a9d8f",
+    pantsColor: "#28536b",
+    hairStyle: "bun",
+    hairColor: "#1b1b2f",
+    accessory: "headMirror",
+    badgeColor: "#2a9d8f",
+    blinkInterval: 4.1,
+    idleOffset: 1.7
+  },
+  {
+    id: "nurse-1",
+    role: "nurse",
+    name: "Nurse Clara",
+    x: 663,
+    y: 466,
+    skinTone: "#fbdcc4",
+    uniformColor: "#52b788",
+    pantsColor: "#40916c",
+    hairStyle: "bob",
+    hairColor: "#d4a34f",
+    accessory: "nurseCap",
+    badgeColor: "#52b788",
+    blinkInterval: 3.7,
+    idleOffset: 0.9
+  },
+  {
+    id: "nurse-2",
+    role: "nurse",
+    name: "Nurse Sam",
+    x: 604,
+    y: 308,
+    skinTone: "#8d5524",
+    uniformColor: "#4ea8de",
+    pantsColor: "#3a86b8",
+    hairStyle: "curly",
+    hairColor: "#1f1a1c",
+    accessory: "clipboard",
+    badgeColor: "#4ea8de",
+    blinkInterval: 4.4,
+    idleOffset: 2.3
+  }
+];
+
+function createStaff() {
+  return STAFF_DEFINITIONS.map((def) => ({
+    ...def,
+    idlePhase: def.idleOffset,
+    blinkTimer: def.idleOffset,
+    isBlinking: false
+  }));
+}
+
+const staffMembers = createStaff();
+
 /**
- * Render the complete hospital screen and active patient sprites.
+ * Update subtle idle breathing/sway and periodic eye blinking for staff.
+ */
+function updateStaff(deltaTime) {
+  staffMembers.forEach((staff) => {
+    staff.idlePhase += deltaTime * 2.6;
+    staff.blinkTimer += deltaTime;
+
+    const cyclePos = staff.blinkTimer % staff.blinkInterval;
+    staff.isBlinking = cyclePos > staff.blinkInterval - 0.14;
+    clampToHospitalBounds(staff);
+  });
+}
+
+/**
+ * Draw hairstyles for doctors and nurses.
+ */
+function drawStaffHair(headX, headY, hairStyle, hairColor) {
+  ctx.fillStyle = hairColor;
+
+  if (hairStyle === "bun") {
+    // Low/high hair bun plus neat crown
+    ctx.beginPath();
+    ctx.arc(headX + 6.5, headY - 7, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(headX, headY - 2, 8.6, Math.PI, Math.PI * 2);
+    ctx.fill();
+  } else if (hairStyle === "bob") {
+    // Soft bob framing sides of head
+    ctx.beginPath();
+    ctx.arc(headX, headY - 1.5, 8.8, Math.PI * 0.92, Math.PI * 2.08);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(headX - 7.5, headY + 1, 2.5, 0, Math.PI * 2);
+    ctx.arc(headX + 7.5, headY + 1, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Reuse existing patient hairstyles for "parted" and "curly"
+    drawPatientHair(headX, headY, hairStyle, hairColor);
+  }
+}
+
+/**
+ * Draw a white lab coat and stethoscope on the body.
+ */
+function drawDoctorCoat(px, py, staff, armSway) {
+  // Arms in white coat sleeves
+  fillRoundedRect(px - 10.5, py - 1 - armSway, 3.5, 8.5, 1.8, COLORS.white, "#46708a", 1.1);
+  fillRoundedRect(px + 7, py - 1 + armSway, 3.5, 8.5, 1.8, COLORS.white, "#46708a", 1.1);
+
+  // White doctor coat body
+  fillRoundedRect(px - 8, py - 2, 16, 11.5, 4, COLORS.white, "#46708a", 1.4);
+
+  // Colored inner shirt V-neck peek
+  ctx.fillStyle = staff.innerShirtColor;
+  ctx.beginPath();
+  ctx.moveTo(px - 3, py - 2);
+  ctx.lineTo(px + 3, py - 2);
+  ctx.lineTo(px, py + 4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Coat center seam
+  ctx.strokeStyle = "#9ec4d6";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(px, py + 4);
+  ctx.lineTo(px, py + 9);
+  ctx.stroke();
+
+  // Stethoscope draped around the neck
+  ctx.strokeStyle = "#2b3a4a";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(px, py + 1.5, 4.5, 0.1 * Math.PI, 0.9 * Math.PI);
+  ctx.stroke();
+  ctx.fillStyle = "#c0d6e4";
+  ctx.beginPath();
+  ctx.arc(px, py + 6.2, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Doctor pocket ID badge
+  fillRoundedRect(px + 2.5, py + 2.2, 3.5, 2.5, 0.8, staff.badgeColor);
+}
+
+/**
+ * Draw colored nurse scrubs and handheld chart/badge.
+ */
+function drawNurseUniform(px, py, staff, armSway) {
+  // Arms
+  fillRoundedRect(px - 10.5, py - 1 - armSway, 3.5, 8, 1.8, staff.skinTone, "#2b3a4a", 1);
+  fillRoundedRect(px + 7, py - 1 + armSway, 3.5, 8, 1.8, staff.skinTone, "#2b3a4a", 1);
+
+  // Colored nurse scrub top
+  fillRoundedRect(px - 7.5, py - 2, 15, 10.5, 4, staff.uniformColor, "#2b3a4a", 1.3);
+
+  // Crisp white V-neck scrub collar
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(px - 3, py - 1.5);
+  ctx.lineTo(px, py + 1.8);
+  ctx.lineTo(px + 3, py - 1.5);
+  ctx.stroke();
+
+  // Small medical badge on scrub pocket
+  fillRoundedRect(px + 2.5, py + 2.5, 3.4, 2.4, 0.8, COLORS.white);
+
+  if (staff.accessory === "clipboard") {
+    // Handheld patient chart / clipboard
+    fillRoundedRect(px + 6.5, py + 0.5 + armSway, 6.5, 8, 1.5, "#dff2fc", "#2b7a9b", 1);
+    ctx.fillStyle = "#2b7a9b";
+    ctx.fillRect(px + 8, py + 2.8 + armSway, 3.5, 1.2);
+    ctx.fillRect(px + 8, py + 5.2 + armSway, 3.5, 1.2);
+  }
+}
+
+/**
+ * Draw head accessories for staff (glasses, head mirror, or nurse cap).
+ */
+function drawStaffHeadAccessory(headX, headY, accessory) {
+  if (accessory === "glasses") {
+    drawPatientAccessory(headX, headY, "glasses");
+  } else if (accessory === "headMirror") {
+    ctx.strokeStyle = "#334e68";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(headX, headY - 2, 8.4, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.stroke();
+
+    ctx.fillStyle = "#e2eef5";
+    ctx.strokeStyle = "#5c8ba1";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(headX, headY - 7.5, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (accessory === "nurseCap") {
+    fillRoundedRect(headX - 6.5, headY - 11.5, 13, 5, 2, COLORS.white, "#6ba4bd", 1.1);
+    ctx.fillStyle = COLORS.emergencyRed;
+    ctx.fillRect(headX - 0.8, headY - 10.6, 1.6, 3.2);
+    ctx.fillRect(headX - 1.6, headY - 9.8, 3.2, 1.6);
+  }
+}
+
+/**
+ * Draw a single cartoon doctor or nurse character with idle animation and name label.
+ */
+function drawStaffMember(staff) {
+  const idleBob = Math.sin(staff.idlePhase) * 0.7;
+  const armSway = Math.sin(staff.idlePhase * 0.7) * 0.6;
+  const px = staff.x;
+  const py = staff.y - idleBob;
+  const headX = px;
+  const headY = py - 9.5;
+
+  // Ground / stool shadow
+  ctx.fillStyle = "rgba(22, 38, 54, 0.16)";
+  ctx.beginPath();
+  ctx.ellipse(px, staff.y + 10.5, 8.5, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Legs & shoes
+  fillRoundedRect(px - 6, py + 5, 5, 6, 2, staff.pantsColor);
+  fillRoundedRect(px + 1, py + 5, 5, 6, 2, staff.pantsColor);
+  fillRoundedRect(px - 6.5, py + 9, 5.5, 3, 1.5, "#2b3a4a");
+  fillRoundedRect(px + 1, py + 9, 5.5, 3, 1.5, "#2b3a4a");
+
+  // Role-specific outfit & body accessories
+  if (staff.role === "doctor") {
+    drawDoctorCoat(px, py, staff, armSway);
+  } else {
+    drawNurseUniform(px, py, staff, armSway);
+  }
+
+  // Head
+  ctx.fillStyle = staff.skinTone;
+  ctx.beginPath();
+  ctx.arc(headX, headY, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#2b3a4a";
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+
+  // Cheeks
+  ctx.fillStyle = "rgba(255, 130, 140, 0.42)";
+  ctx.beginPath();
+  ctx.arc(headX - 4.6, headY + 2.2, 1.6, 0, Math.PI * 2);
+  ctx.arc(headX + 4.6, headY + 2.2, 1.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes (with blinking animation)
+  if (staff.isBlinking) {
+    ctx.strokeStyle = "#1d2d3a";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(headX - 4.3, headY + 0.2);
+    ctx.lineTo(headX - 1.9, headY + 0.2);
+    ctx.moveTo(headX + 1.9, headY + 0.2);
+    ctx.lineTo(headX + 4.3, headY + 0.2);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = "#1d2d3a";
+    ctx.beginPath();
+    ctx.arc(headX - 3.1, headY + 0.2, 1.3, 0, Math.PI * 2);
+    ctx.arc(headX + 3.1, headY + 0.2, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Friendly smile
+  ctx.strokeStyle = "#5c3a2e";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(headX, headY + 2.6, 2.2, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+
+  // Hair & head accessory
+  drawStaffHair(headX, headY, staff.hairStyle, staff.hairColor);
+  drawStaffHeadAccessory(headX, headY, staff.accessory);
+
+  // Name label above staff member
+  drawPatientLabel(px, staff.y - 29, staff.name, staff.badgeColor);
+}
+
+/**
+ * Draw all doctors and nurses sorted top-to-bottom for clean layering.
+ */
+function drawStaff() {
+  const sortedStaff = [...staffMembers].sort((a, b) => a.y - b.y);
+  sortedStaff.forEach((staff) => {
+    drawStaffMember(staff);
+  });
+}
+
+/**
+ * Render the complete hospital screen, staff, and active patient sprites.
  */
 function drawHospitalScreen() {
   if (!ctx) {
@@ -1056,11 +1374,12 @@ function drawHospitalScreen() {
   drawWaitingArea();
   drawStations();
   drawDecorations();
+  drawStaff();
   drawPatients();
 }
 
 /**
- * Animation loop for patient entry movement and idle breathing.
+ * Animation loop for patient entry movement, staff idle breathing, and blinking.
  */
 function animationLoop(timestamp) {
   if (lastFrameTime === null) {
@@ -1072,6 +1391,7 @@ function animationLoop(timestamp) {
   lastFrameTime = timestamp;
 
   updatePatients(deltaTime);
+  updateStaff(deltaTime);
   drawHospitalScreen();
 
   if (typeof requestAnimationFrame === "function") {
