@@ -1,0 +1,39 @@
+/* Basic reset for consistent spacing across browsers */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* Center the game screen inside the viewport */
+body {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #162636;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  padding: 16px;
+}
+
+/* Responsive container that keeps the 16:9 game aspect ratio */
+.game-wrapper {
+  width: min(960px, calc(100vw - 32px), calc(90dvh * 16 / 9));
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Canvas fills the responsive container cleanly */
+#gameCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 12px;
+  border: 3px solid #2b4c65;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  background-color: #eef7fa;
+}
