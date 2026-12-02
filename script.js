@@ -1279,6 +1279,28 @@ function resetTreatmentRooms() {
   });
 }
 
+function buildPathToRoom(patient, room) {
+  const path = [];
+  if (patient.y > 340) {
+    path.push({ x: 184, y: 340 });
+  }
+  path.push({ x: 184, y: 304 });
+  path.push({ x: room.badgeX, y: 304 });
+  path.push({ x: room.bedX, y: room.bedY });
+  return path;
+}
+
+function buildExitPathFromRoom(room) {
+  if (!room) {
+    return [{ x: 184, y: 496 }];
+  }
+  return [
+    { x: room.badgeX, y: 304 },
+    { x: 184, y: 304 },
+    { x: 184, y: 496 }
+  ];
+}
+
 function drawRoomStatusBadges() {
   treatmentRooms.forEach((room) => {
     drawStaffStatusBadge(room.badgeX, room.badgeY, room.status);
@@ -1601,8 +1623,16 @@ function updatePatients(deltaTime) {
       patient.waypointIndex += 1;
 
       if (patient.waypointIndex >= patient.waypoints.length) {
-        patient.state = "waiting";
-        patient.walkPhase = 0;
+        if (patient.state === "moving_to_room") {
+          patient.state = "in_treatment";
+          patient.walkPhase = 0;
+        } else if (patient.state === "leaving") {
+          patient.state = "exited";
+          patient.visible = false;
+        } else {
+          patient.state = "waiting";
+          patient.walkPhase = 0;
+        }
       }
     } else {
       patient.x += (dx / distance) * step;
@@ -1612,6 +1642,13 @@ function updatePatients(deltaTime) {
 
     clampToHospitalBounds(patient);
   });
+
+  // Remove exited patients cleanly
+  for (let i = patients.length - 1; i >= 0; i -= 1) {
+    if (patients[i].state === "exited") {
+      patients.splice(i, 1);
+    }
+  }
 }
 
 /**
@@ -1799,7 +1836,7 @@ function drawPatientAccessory(headX, headY, accessory) {
  * Draw a single 2D cartoon patient sprite at its current position.
  */
 function drawPatient(patient) {
-  const isWalking = patient.state === "entering";
+  const isWalking = patient.state === "entering" || patient.state === "moving_to_room" || patient.state === "leaving";
   const walkBob = isWalking ? Math.abs(Math.sin(patient.walkPhase)) * 2.5 : Math.sin(patient.idlePhase) * 0.6;
   const footStride = isWalking ? Math.sin(patient.walkPhase) * 2.2 : 0;
   const armSwing = isWalking ? Math.sin(patient.walkPhase) * 1.8 : 0;
@@ -2865,16 +2902,16 @@ function startPatientTreatment(patientId) {
   room.status = "OCCUPIED";
   room.patientId = patient.id;
   patient.assignedRoomId = room.id;
-  patient.x = room.bedX;
-  patient.y = room.bedY;
+  patient.waypoints = buildPathToRoom(patient, room);
+  patient.waypointIndex = 0;
 
-  patient.state = "in_treatment";
+  patient.state = "moving_to_room";
   patient.treatmentElapsed = 0;
   patient.treatmentProgress = 0;
   playSoundEffect("start_treatment");
 
   showAssignmentFeedback(
-    `Treatment started for ${patient.name} in ${room.name} (${TREATMENT_DURATION_SECONDS}s).`,
+    `${patient.name} is moving to ${room.name} for treatment (${TREATMENT_DURATION_SECONDS}s).`,
     "info"
   );
 
@@ -2924,17 +2961,18 @@ function finishPatientTreatment(patient) {
     patient.assignedNurseId = null;
   }
 
+  const room = treatmentRooms.find((r) => r.id === patient.assignedRoomId);
   releaseRoomForPatient(patient.id);
   patient.assignedRoomId = null;
-
-  const index = patients.findIndex((p) => p.id === patient.id);
-  if (index !== -1) {
-    patients.splice(index, 1);
-  }
   patientUrgencyById.delete(patient.id);
+
+  patient.state = "leaving";
+  patient.waypoints = buildExitPathFromRoom(room);
+  patient.waypointIndex = 0;
 
   if (selectedPatientId === patient.id) {
     selectedPatientId = null;
+    selectedPatient = null;
   }
 
   const resourceNote =
@@ -3022,10 +3060,13 @@ function selectHighestPriorityPatient() {
  * Return a readable status description for a patient.
  */
 function getPatientStatusLabel(patient) {
+  if (patient.state === "moving_to_room") {
+    return "Moving to Room";
+  }
   if (patient.state === "in_treatment") {
     return "IN TREATMENT";
   }
-  if (patient.state === "treated") {
+  if (patient.state === "treated" || patient.state === "leaving") {
     return "TREATED";
   }
   if (patient.assignedDoctorId || patient.assignedNurseId) {
