@@ -2035,8 +2035,72 @@ function renderGameHud() {
   if (waitingEl) waitingEl.textContent = String(getWaitingPatientCount());
 }
 
+const END_BUTTON_BOUNDS = {
+  x: (GAME_WIDTH - 190) / 2,
+  y: (GAME_HEIGHT - 228) / 2 + 170,
+  w: 190,
+  h: 36
+};
+
+function isPointInEndButton(x, y) {
+  return (
+    x >= END_BUTTON_BOUNDS.x &&
+    x <= END_BUTTON_BOUNDS.x + END_BUTTON_BOUNDS.w &&
+    y >= END_BUTTON_BOUNDS.y &&
+    y <= END_BUTTON_BOUNDS.y + END_BUTTON_BOUNDS.h
+  );
+}
+
 /**
- * Display LEVEL COMPLETED! or GAME OVER! overlay on the canvas when the game ends.
+ * Reset all game state, score, timer, staff, patients, and UI without duplicating listeners or loops.
+ */
+function restartGame() {
+  gameState = "PLAYING";
+  score = 0;
+  treatedCount = 0;
+  timeRemaining = INITIAL_GAME_TIME;
+  lowTimeWarningShown = false;
+  scoredPatientIds.clear();
+  selectedPatientId = null;
+  selectedPatient = null;
+  patientUrgencyById.clear();
+  arrivalEffects.length = 0;
+  nextPatientIdNumber = PATIENT_DEFINITIONS.length + 1;
+  nextProfileIndex = 0;
+  arrivalSpawnTimer = 0;
+  animationElapsed = 0;
+  lastRenderedPanelSignature = "";
+
+  patients.splice(0, patients.length, ...createPatients());
+  staffMembers.forEach((staff, idx) => {
+    const def = STAFF_DEFINITIONS[idx];
+    staff.status = "AVAILABLE";
+    staff.assignedPatientId = null;
+    staff.idlePhase = def.idleOffset;
+    staff.blinkTimer = def.idleOffset;
+    staff.isBlinking = false;
+  });
+
+  if (typeof document !== "undefined" && typeof document.getElementById === "function") {
+    const fillEl = document.getElementById("treatmentProgressFill");
+    const textEl = document.getElementById("treatmentProgressText");
+    if (fillEl && fillEl.style) fillEl.style.width = "0%";
+    if (textEl) textEl.textContent = "0%";
+
+    const bannerEl = document.getElementById("assignmentFeedback");
+    if (bannerEl) {
+      bannerEl.textContent = "";
+      bannerEl.className = "feedback-banner is-hidden";
+    }
+  }
+
+  renderGameHud();
+  renderPatientInfoPanel(true);
+  drawHospitalScreen();
+}
+
+/**
+ * Display LEVEL COMPLETED! or GAME OVER! overlay with PLAY AGAIN / RESTART GAME button.
  */
 function drawGameEndOverlay() {
   if (!isGameOver()) {
@@ -2045,38 +2109,51 @@ function drawGameEndOverlay() {
 
   const isWin = gameState === "WON";
   const titleText = isWin ? "LEVEL COMPLETED!" : "GAME OVER!";
-  const titleColor = isWin ? "#2a9d8f" : "#e63946";
-  const borderColor = isWin ? "#2a9d8f" : "#e63946";
+  const buttonText = isWin ? "PLAY AGAIN" : "RESTART GAME";
+  const accentColor = isWin ? "#2a9d8f" : "#e63946";
 
   ctx.save();
   ctx.fillStyle = "rgba(22, 38, 54, 0.58)";
   ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
   const cardW = 380;
-  const cardH = 196;
+  const cardH = 228;
   const cardX = (GAME_WIDTH - cardW) / 2;
   const cardY = (GAME_HEIGHT - cardH) / 2;
 
   fillRoundedRect(cardX + 4, cardY + 6, cardW, cardH, 16, "rgba(0, 0, 0, 0.25)");
-  fillRoundedRect(cardX, cardY, cardW, cardH, 16, "#ffffff", borderColor, 3);
+  fillRoundedRect(cardX, cardY, cardW, cardH, 16, "#ffffff", accentColor, 3);
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = titleColor;
+  ctx.fillStyle = accentColor;
   ctx.font = "bold 26px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
-  ctx.fillText(titleText, GAME_WIDTH / 2, cardY + 44);
+  ctx.fillText(titleText, GAME_WIDTH / 2, cardY + 42);
 
   ctx.fillStyle = "#162636";
   ctx.font = "bold 30px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
-  ctx.fillText(`Final Score: ${score}`, GAME_WIDTH / 2, cardY + 96);
+  ctx.fillText(`Final Score: ${score}`, GAME_WIDTH / 2, cardY + 92);
 
   ctx.fillStyle = "#4a6678";
   ctx.font = "600 15px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
   ctx.fillText(
     `Patients Treated: ${treatedCount} / ${TARGET_TREATED_PATIENTS}`,
     GAME_WIDTH / 2,
-    cardY + 146
+    cardY + 136
   );
+
+  // Interactive PLAY AGAIN / RESTART GAME button
+  fillRoundedRect(
+    END_BUTTON_BOUNDS.x,
+    END_BUTTON_BOUNDS.y,
+    END_BUTTON_BOUNDS.w,
+    END_BUTTON_BOUNDS.h,
+    10,
+    accentColor
+  );
+  ctx.fillStyle = COLORS.white;
+  ctx.font = "bold 14px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText(buttonText, GAME_WIDTH / 2, END_BUTTON_BOUNDS.y + END_BUTTON_BOUNDS.h / 2 + 0.5);
   ctx.restore();
 }
 
@@ -2760,11 +2837,15 @@ function getPatientAtCanvasPoint(x, y) {
  * Select a patient when clicked directly on the HTML5 Canvas.
  */
 function handleCanvasClick(event) {
-  if (isGameOver()) {
-    return;
-  }
   const point = getLogicalCanvasPoint(event);
   if (!point) {
+    return;
+  }
+
+  if (isGameOver()) {
+    if (isPointInEndButton(point.x, point.y)) {
+      restartGame();
+    }
     return;
   }
 
@@ -2773,13 +2854,17 @@ function handleCanvasClick(event) {
 }
 
 /**
- * Update cursor style when hovering over a clickable patient on the canvas.
+ * Update cursor style when hovering over a clickable patient or end-screen button.
  */
 function handleCanvasMouseMove(event) {
   if (!canvas || !canvas.style) {
     return;
   }
   const point = getLogicalCanvasPoint(event);
+  if (isGameOver()) {
+    canvas.style.cursor = point && isPointInEndButton(point.x, point.y) ? "pointer" : "default";
+    return;
+  }
   const hovered = point ? getPatientAtCanvasPoint(point.x, point.y) : null;
   canvas.style.cursor = hovered ? "pointer" : "default";
 }
