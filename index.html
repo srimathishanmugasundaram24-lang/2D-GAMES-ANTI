@@ -91,9 +91,20 @@
                 <span id="detailAssignedNurse" class="slot-name is-unassigned">Unassigned</span>
               </div>
             </div>
-            <button id="completeTreatmentBtn" type="button" class="complete-btn is-hidden">
-              Complete Treatment
+            <button id="startTreatmentBtn" type="button" class="start-treatment-btn is-hidden">
+              Start Treatment
             </button>
+
+            <!-- Treatment Progress Bar (shown when IN TREATMENT) -->
+            <div id="treatmentProgressBox" class="treatment-progress-box is-hidden">
+              <div class="progress-header">
+                <span class="detail-label">Treatment Progress</span>
+                <span id="treatmentProgressText" class="progress-percent">0%</span>
+              </div>
+              <div class="progress-track">
+                <div id="treatmentProgressFill" class="progress-fill"></div>
+              </div>
+            </div>
           </div>
         </div>
       </section>

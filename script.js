@@ -716,6 +716,7 @@ function drawDecorations() {
 const PATIENT_WALK_SPEED = 105; // Pixels per second inside the lobby
 const MAX_WAITING_CAPACITY = 8;
 const PATIENT_ARRIVAL_INTERVAL = 2.8; // Seconds between automatic arrivals
+const TREATMENT_DURATION_SECONDS = 10; // Treatment duration in seconds
 
 // Three urgency levels with green, yellow, and red visual indicators
 const URGENCY_LEVELS = ["LOW", "MEDIUM", "HIGH"];
@@ -985,6 +986,8 @@ function createPatientFromConfig(config, index) {
     urgency,
     assignedDoctorId: null,
     assignedNurseId: null,
+    treatmentElapsed: 0,
+    treatmentProgress: 0,
     waypoints,
     x: waypoints[0].x,
     y: waypoints[0].y,
@@ -1457,7 +1460,32 @@ function drawPatient(patient) {
   const labelBorder = selectedPatientId === patient.id ? "#1d4ed8" : patient.shirtColor;
   drawPatientLabel(px, patient.y - 24.5, patient.name, labelBorder, 11, 8.5);
   drawPatientUrgencyBadge(px, patient.y + 14, urgency);
+
+  if (patient.state === "in_treatment") {
+    drawCanvasProgressBar(px, patient.y + 22.5, patient.treatmentProgress);
+  }
   ctx.restore();
+}
+
+/**
+ * Draw a compact treatment progress bar beneath an IN TREATMENT patient.
+ */
+function drawCanvasProgressBar(x, y, progress) {
+  const barW = 36;
+  const barH = 5;
+  const clamped = Math.max(0, Math.min(1, progress));
+
+  fillRoundedRect(x - barW / 2, y - barH / 2, barW, barH, 2.5, "#e2eff5", "#2b7a9b", 0.9);
+  if (clamped > 0) {
+    fillRoundedRect(
+      x - barW / 2 + 0.5,
+      y - barH / 2 + 0.5,
+      Math.max(3, (barW - 1) * clamped),
+      barH - 1,
+      2,
+      "#2a9d8f"
+    );
+  }
 }
 
 /**
@@ -2023,13 +2051,49 @@ function assignStaffToPatient(patientId, staffId) {
 }
 
 /**
- * Complete treatment for a patient and release assigned staff back to AVAILABLE.
+ * Start treatment for a patient who has both a doctor and a nurse assigned.
  */
-function completePatientTreatment(patientId) {
+function startPatientTreatment(patientId) {
   const patient = patients.find((p) => p.id === patientId && p.visible);
   if (!patient) {
+    showAssignmentFeedback("Please select a patient first.", "error");
     return false;
   }
+
+  if (patient.state === "in_treatment" || patient.state === "treated") {
+    showAssignmentFeedback(`${patient.name} is already IN TREATMENT.`, "error");
+    return false;
+  }
+
+  if (!patient.assignedDoctorId || !patient.assignedNurseId) {
+    showAssignmentFeedback(
+      `Assign both a Doctor and a Nurse to ${patient.name} before starting treatment.`,
+      "error"
+    );
+    return false;
+  }
+
+  patient.state = "in_treatment";
+  patient.treatmentElapsed = 0;
+  patient.treatmentProgress = 0;
+
+  showAssignmentFeedback(
+    `Treatment started for ${patient.name} (${TREATMENT_DURATION_SECONDS}s).`,
+    "info"
+  );
+
+  renderPatientInfoPanel(true);
+  renderTreatmentProgressUI();
+  drawHospitalScreen();
+  return true;
+}
+
+/**
+ * Complete treatment, release assigned staff to AVAILABLE, and remove patient from waiting area.
+ */
+function finishPatientTreatment(patient) {
+  patient.state = "treated";
+  patient.treatmentProgress = 1;
 
   const releasedNames = [];
   if (patient.assignedDoctorId) {
@@ -2052,19 +2116,47 @@ function completePatientTreatment(patientId) {
     patient.assignedNurseId = null;
   }
 
-  if (releasedNames.length === 0) {
-    showAssignmentFeedback(`${patient.name} has no staff assigned yet.`, "info");
-    return false;
+  const index = patients.findIndex((p) => p.id === patient.id);
+  if (index !== -1) {
+    patients.splice(index, 1);
+  }
+  patientUrgencyById.delete(patient.id);
+
+  if (selectedPatientId === patient.id) {
+    selectedPatientId = null;
   }
 
   showAssignmentFeedback(
-    `Treatment completed for ${patient.name}! ${releasedNames.join(" & ")} now AVAILABLE.`,
+    `Treatment complete for ${patient.name} (TREATED)! ${releasedNames.join(" & ")} now AVAILABLE.`,
     "success"
   );
 
   renderPatientInfoPanel(true);
   drawHospitalScreen();
-  return true;
+}
+
+/**
+ * Update treatment progress independently for all IN TREATMENT patients.
+ */
+function updateTreatments(deltaTime) {
+  const completedPatients = [];
+
+  patients.forEach((patient) => {
+    if (patient.state !== "in_treatment") {
+      return;
+    }
+
+    patient.treatmentElapsed += deltaTime;
+    patient.treatmentProgress = Math.min(1, patient.treatmentElapsed / TREATMENT_DURATION_SECONDS);
+
+    if (patient.treatmentElapsed >= TREATMENT_DURATION_SECONDS) {
+      completedPatients.push(patient);
+    }
+  });
+
+  completedPatients.forEach((patient) => {
+    finishPatientTreatment(patient);
+  });
 }
 
 /**
@@ -2072,7 +2164,7 @@ function completePatientTreatment(patientId) {
  */
 function selectHighestPriorityPatient() {
   const candidates = patients
-    .filter((p) => p.visible && (!p.assignedDoctorId || !p.assignedNurseId))
+    .filter((p) => p.visible && p.state !== "in_treatment" && (!p.assignedDoctorId || !p.assignedNurseId))
     .sort((a, b) => getUrgencyPriority(getPatientUrgency(b.id)) - getUrgencyPriority(getPatientUrgency(a.id)));
 
   if (candidates.length === 0) {
@@ -2088,6 +2180,12 @@ function selectHighestPriorityPatient() {
  * Return a readable status description for a patient.
  */
 function getPatientStatusLabel(patient) {
+  if (patient.state === "in_treatment") {
+    return "IN TREATMENT";
+  }
+  if (patient.state === "treated") {
+    return "TREATED";
+  }
   if (patient.assignedDoctorId || patient.assignedNurseId) {
     return "Staff Assigned";
   }
@@ -2140,7 +2238,8 @@ function renderSelectedPatientDetails() {
   const urgencyEl = document.getElementById("detailPatientUrgency");
   const doctorEl = document.getElementById("detailAssignedDoctor");
   const nurseEl = document.getElementById("detailAssignedNurse");
-  const completeBtn = document.getElementById("completeTreatmentBtn");
+  const startBtn = document.getElementById("startTreatmentBtn");
+  const progressBox = document.getElementById("treatmentProgressBox");
 
   const urgency = getPatientUrgency(selectedPatient.id);
   const urgencyClass = `urgency-${urgency.toLowerCase()}`;
@@ -2176,10 +2275,19 @@ function renderSelectedPatientDetails() {
     nurseEl.textContent = assignedNurse ? assignedNurse.name : "Unassigned";
     nurseEl.classList.toggle("is-unassigned", !assignedNurse);
   }
-  if (completeBtn) {
-    const hasAssignedStaff = Boolean(assignedDoc || assignedNurse);
-    completeBtn.classList.toggle("is-hidden", !hasAssignedStaff);
+  const hasBothStaff = Boolean(assignedDoc && assignedNurse);
+  const isInTreatment = selectedPatient.state === "in_treatment";
+
+  if (startBtn) {
+    startBtn.classList.toggle("is-hidden", isInTreatment);
+    startBtn.classList.toggle("is-disabled", !hasBothStaff);
+    startBtn.disabled = !hasBothStaff;
   }
+
+  if (progressBox) {
+    progressBox.classList.toggle("is-hidden", !isInTreatment);
+  }
+  renderTreatmentProgressUI();
 
   if (typeof document.querySelectorAll === "function") {
     const buttons = document.querySelectorAll(".urgency-btn[data-urgency]");
@@ -2191,6 +2299,34 @@ function renderSelectedPatientDetails() {
       }
     });
   }
+}
+
+/**
+ * Smoothly update the treatment progress bar for the selected patient.
+ */
+function renderTreatmentProgressUI() {
+  if (typeof document === "undefined" || typeof document.getElementById !== "function") {
+    return;
+  }
+
+  const fillEl = document.getElementById("treatmentProgressFill");
+  const textEl = document.getElementById("treatmentProgressText");
+  if (!fillEl || !textEl) {
+    return;
+  }
+
+  const selectedPatient = patients.find(
+    (p) => p.id === selectedPatientId && p.visible && p.state === "in_treatment"
+  );
+  if (!selectedPatient) {
+    return;
+  }
+
+  const percent = Math.round(selectedPatient.treatmentProgress * 100);
+  if (fillEl.style) {
+    fillEl.style.width = `${percent}%`;
+  }
+  textEl.textContent = `${percent}%`;
 }
 
 /**
@@ -2346,11 +2482,13 @@ function renderPatientInfoPanel(force = false) {
     idTag.textContent = patient.id;
 
     const statusText = document.createElement("span");
-    statusText.textContent = patient.assignedDoctorId || patient.assignedNurseId
-      ? "Assigned"
-      : patient.state === "entering"
-        ? "Entering"
-        : "Waiting";
+    statusText.textContent = patient.state === "in_treatment"
+      ? "IN TREATMENT"
+      : patient.assignedDoctorId || patient.assignedNurseId
+        ? "Assigned"
+        : patient.state === "entering"
+          ? "Entering"
+          : "Waiting";
 
     subRow.appendChild(idTag);
     subRow.appendChild(statusText);
@@ -2468,11 +2606,11 @@ function bindPatientPanelControls() {
       });
     }
 
-    const completeBtn = document.getElementById("completeTreatmentBtn");
-    if (completeBtn && typeof completeBtn.addEventListener === "function") {
-      completeBtn.addEventListener("click", () => {
+    const startBtn = document.getElementById("startTreatmentBtn");
+    if (startBtn && typeof startBtn.addEventListener === "function") {
+      startBtn.addEventListener("click", () => {
         if (selectedPatientId) {
-          completePatientTreatment(selectedPatientId);
+          startPatientTreatment(selectedPatientId);
         }
       });
     }
@@ -2506,8 +2644,10 @@ function animationLoop(timestamp) {
 
   updateArrivalSystem(deltaTime);
   updatePatients(deltaTime);
+  updateTreatments(deltaTime);
   updateStaff(deltaTime);
   renderPatientInfoPanel(false);
+  renderTreatmentProgressUI();
   drawHospitalScreen();
 
   if (typeof requestAnimationFrame === "function") {
