@@ -2265,6 +2265,7 @@ function restartGame() {
   nextProfileIndex = 0;
   arrivalSpawnTimer = 0;
   animationElapsed = 0;
+  lastFrameTime = null;
   lastRenderedPanelSignature = "";
 
   patients.splice(0, patients.length, ...createPatients());
@@ -3138,6 +3139,11 @@ function bindPatientPanelControls() {
     const powerBtn = document.getElementById("switchPowerBtn");
     if (powerBtn && typeof powerBtn.addEventListener === "function") {
       powerBtn.addEventListener("click", togglePowerSwitch);
+    }
+
+    const restartBtn = document.getElementById("restartGameBtn");
+    if (restartBtn && typeof restartBtn.addEventListener === "function") {
+      restartBtn.addEventListener("click", restartGame);
     }
   }
 
