@@ -952,9 +952,12 @@ function getPatientUrgency(patientId) {
 const INITIAL_GAME_TIME = 120;
 const LOW_TIME_WARNING_SECONDS = 30;
 const TARGET_TREATED_PATIENTS = 5;
+const INITIAL_MEDICAL_RESOURCES = 10;
+const LOW_RESOURCE_WARNING_THRESHOLD = 3;
 const scoredPatientIds = new Set();
 let score = 0;
 let treatedCount = 0;
+let medicalResources = INITIAL_MEDICAL_RESOURCES;
 let timeRemaining = INITIAL_GAME_TIME;
 let lowTimeWarningShown = false;
 let gameState = "INTRO"; // "INTRO" | "PLAYING" | "WON" | "LOST"
@@ -2142,6 +2145,13 @@ function renderGameHud() {
   }
   if (treatedEl) treatedEl.textContent = `${treatedCount} / ${TARGET_TREATED_PATIENTS}`;
   if (waitingEl) waitingEl.textContent = String(getWaitingPatientCount());
+
+  const resourcesEl = document.getElementById("hudResources");
+  const resourcesBoxEl = document.getElementById("hudResourcesBox");
+  if (resourcesEl) resourcesEl.textContent = `${medicalResources} / ${INITIAL_MEDICAL_RESOURCES}`;
+  if (resourcesBoxEl) {
+    resourcesBoxEl.classList.toggle("is-low-time", medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD);
+  }
 }
 
 const START_BUTTON_BOUNDS = {
@@ -2243,6 +2253,7 @@ function restartGame() {
   gameState = "PLAYING";
   score = 0;
   treatedCount = 0;
+  medicalResources = INITIAL_MEDICAL_RESOURCES;
   timeRemaining = INITIAL_GAME_TIME;
   lowTimeWarningShown = false;
   scoredPatientIds.clear();
@@ -2493,6 +2504,14 @@ function startPatientTreatment(patientId) {
     return false;
   }
 
+  if (medicalResources <= 0) {
+    showAssignmentFeedback(
+      "No medical resources remaining (0/10)! Cannot start treatment.",
+      "error"
+    );
+    return false;
+  }
+
   if (!patient.assignedDoctorId || !patient.assignedNurseId) {
     showAssignmentFeedback(
       `Assign both a Doctor and a Nurse to ${patient.name} before starting treatment.`,
@@ -2532,6 +2551,7 @@ function finishPatientTreatment(patient) {
     const basePoints = urgency === "HIGH" ? 30 : urgency === "MEDIUM" ? 20 : 10;
     score += basePoints;
     treatedCount += 1;
+    medicalResources = Math.max(0, medicalResources - 1);
   }
 
   const releasedNames = [];
@@ -2565,9 +2585,16 @@ function finishPatientTreatment(patient) {
     selectedPatientId = null;
   }
 
+  const resourceNote =
+    medicalResources === 0
+      ? " Warning: Medical resources depleted (0 left)!"
+      : medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD
+        ? ` Warning: Low resources (${medicalResources} left)!`
+        : "";
+
   showAssignmentFeedback(
-    `Treatment complete for ${patient.name} (TREATED)! ${releasedNames.join(" & ")} now AVAILABLE.`,
-    "success"
+    `Treatment complete for ${patient.name} (TREATED)! ${releasedNames.join(" & ")} now AVAILABLE.${resourceNote}`,
+    medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD ? "error" : "success"
   );
 
   renderGameHud();
