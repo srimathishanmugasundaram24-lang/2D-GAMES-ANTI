@@ -957,7 +957,7 @@ let score = 0;
 let treatedCount = 0;
 let timeRemaining = INITIAL_GAME_TIME;
 let lowTimeWarningShown = false;
-let gameState = "PLAYING"; // "PLAYING" | "WON" | "LOST"
+let gameState = "INTRO"; // "INTRO" | "PLAYING" | "WON" | "LOST"
 
 function isGameOver() {
   return gameState !== "PLAYING";
@@ -1985,6 +1985,7 @@ function drawHospitalScreen() {
   drawStaff();
   drawPatients();
   drawWaitingFullBanner();
+  drawLevel1IntroOverlay();
   drawGameEndOverlay();
 }
 
@@ -2031,8 +2032,83 @@ function renderGameHud() {
   if (timerBoxEl) {
     timerBoxEl.classList.toggle("is-low-time", timeRemaining <= LOW_TIME_WARNING_SECONDS);
   }
-  if (treatedEl) treatedEl.textContent = String(treatedCount);
+  if (treatedEl) treatedEl.textContent = `${treatedCount} / ${TARGET_TREATED_PATIENTS}`;
   if (waitingEl) waitingEl.textContent = String(getWaitingPatientCount());
+}
+
+const START_BUTTON_BOUNDS = {
+  x: (GAME_WIDTH - 200) / 2,
+  y: (GAME_HEIGHT - 270) / 2 + 212,
+  w: 200,
+  h: 38
+};
+
+function isPointInBounds(x, y, bounds) {
+  return x >= bounds.x && x <= bounds.x + bounds.w && y >= bounds.y && y <= bounds.y + bounds.h;
+}
+
+function startLevel1() {
+  if (gameState !== "INTRO") {
+    return;
+  }
+  gameState = "PLAYING";
+  renderGameHud();
+  renderPatientInfoPanel(true);
+  drawHospitalScreen();
+}
+
+/**
+ * Display Level 1 title, hospital introduction, and instructions before gameplay starts.
+ */
+function drawLevel1IntroOverlay() {
+  if (gameState !== "INTRO") {
+    return;
+  }
+
+  ctx.save();
+  ctx.fillStyle = "rgba(22, 38, 54, 0.52)";
+  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+  const cardW = 460;
+  const cardH = 270;
+  const cardX = (GAME_WIDTH - cardW) / 2;
+  const cardY = (GAME_HEIGHT - cardH) / 2;
+
+  fillRoundedRect(cardX + 4, cardY + 6, cardW, cardH, 16, "rgba(0, 0, 0, 0.25)");
+  fillRoundedRect(cardX, cardY, cardW, cardH, 16, "#ffffff", "#2a9d8f", 3);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#2a9d8f";
+  ctx.font = "bold 24px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText("LEVEL 1: MINI HOSPITAL", GAME_WIDTH / 2, cardY + 38);
+
+  ctx.fillStyle = "#162636";
+  ctx.font = "bold 15px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText("Goal: Treat 5 Patients in 120 Seconds", GAME_WIDTH / 2, cardY + 72);
+
+  ctx.fillStyle = "#4a6678";
+  ctx.font = "13px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText("1. Click any patient in the waiting area or list to select them.", GAME_WIDTH / 2, cardY + 108);
+  ctx.fillText("2. Assign an AVAILABLE Doctor & Nurse, then click Start Treatment.", GAME_WIDTH / 2, cardY + 134);
+  ctx.fillText("3. Prioritize HIGH (Red) > MEDIUM (Yellow) > LOW (Green) urgency!", GAME_WIDTH / 2, cardY + 160);
+
+  fillRoundedRect(
+    START_BUTTON_BOUNDS.x,
+    START_BUTTON_BOUNDS.y,
+    START_BUTTON_BOUNDS.w,
+    START_BUTTON_BOUNDS.h,
+    10,
+    "#2a9d8f"
+  );
+  ctx.fillStyle = COLORS.white;
+  ctx.font = "bold 15px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText(
+    "START LEVEL 1",
+    GAME_WIDTH / 2,
+    START_BUTTON_BOUNDS.y + START_BUTTON_BOUNDS.h / 2 + 0.5
+  );
+  ctx.restore();
 }
 
 const END_BUTTON_BOUNDS = {
@@ -2842,6 +2918,13 @@ function handleCanvasClick(event) {
     return;
   }
 
+  if (gameState === "INTRO") {
+    if (isPointInBounds(point.x, point.y, START_BUTTON_BOUNDS)) {
+      startLevel1();
+    }
+    return;
+  }
+
   if (isGameOver()) {
     if (isPointInEndButton(point.x, point.y)) {
       restartGame();
@@ -2854,13 +2937,17 @@ function handleCanvasClick(event) {
 }
 
 /**
- * Update cursor style when hovering over a clickable patient or end-screen button.
+ * Update cursor style when hovering over a clickable patient, start button, or end-screen button.
  */
 function handleCanvasMouseMove(event) {
   if (!canvas || !canvas.style) {
     return;
   }
   const point = getLogicalCanvasPoint(event);
+  if (gameState === "INTRO") {
+    canvas.style.cursor = point && isPointInBounds(point.x, point.y, START_BUTTON_BOUNDS) ? "pointer" : "default";
+    return;
+  }
   if (isGameOver()) {
     canvas.style.cursor = point && isPointInEndButton(point.x, point.y) ? "pointer" : "default";
     return;
@@ -2928,8 +3015,8 @@ function animationLoop(timestamp) {
   const deltaTime = Math.min((timestamp - lastFrameTime) / 1000, 0.05);
   lastFrameTime = timestamp;
 
-  updateGameTimer(deltaTime);
-  if (!isGameOver()) {
+  if (gameState === "PLAYING") {
+    updateGameTimer(deltaTime);
     updateArrivalSystem(deltaTime);
     updatePatients(deltaTime);
     updateTreatments(deltaTime);
