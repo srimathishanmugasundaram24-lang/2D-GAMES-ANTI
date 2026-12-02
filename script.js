@@ -1249,6 +1249,42 @@ const LEVEL_CONFIGS = {
 };
 let currentLevel = 1;
 
+const treatmentRooms = [
+  { id: "emergency", name: "Emergency Room", type: "EMERGENCY", bedX: 172, bedY: 174, badgeX: 172, badgeY: 244, status: "AVAILABLE", patientId: null },
+  { id: "treatment1", name: "Treatment Room 1", type: "NORMAL", bedX: 477, bedY: 174, badgeX: 477, badgeY: 244, status: "AVAILABLE", patientId: null },
+  { id: "treatment2", name: "Treatment Room 2", type: "NORMAL", bedX: 785, bedY: 174, badgeX: 785, badgeY: 244, status: "AVAILABLE", patientId: null }
+];
+
+function findAvailableRoomForPatient(urgency) {
+  if (urgency === "HIGH" || envSwitches.emergencyMode) {
+    const emergRoom = treatmentRooms.find((r) => r.type === "EMERGENCY" && r.status === "AVAILABLE");
+    if (emergRoom) return emergRoom;
+  }
+  return treatmentRooms.find((r) => r.type === "NORMAL" && r.status === "AVAILABLE") || null;
+}
+
+function releaseRoomForPatient(patientId) {
+  treatmentRooms.forEach((room) => {
+    if (room.patientId === patientId) {
+      room.status = "AVAILABLE";
+      room.patientId = null;
+    }
+  });
+}
+
+function resetTreatmentRooms() {
+  treatmentRooms.forEach((room) => {
+    room.status = "AVAILABLE";
+    room.patientId = null;
+  });
+}
+
+function drawRoomStatusBadges() {
+  treatmentRooms.forEach((room) => {
+    drawStaffStatusBadge(room.badgeX, room.badgeY, room.status);
+  });
+}
+
 function getTargetTreatedPatients() {
   return LEVEL_CONFIGS[currentLevel].targetTreated;
 }
@@ -2305,6 +2341,7 @@ function drawHospitalScreen() {
   drawFloorTiles();
   drawWallsWindowsAndDoors();
   drawTopWingRooms();
+  drawRoomStatusBadges();
   drawWaitingArea();
   drawStations();
   drawDecorations();
@@ -2377,6 +2414,13 @@ function renderGameHud() {
   if (resourcesBoxEl) {
     resourcesBoxEl.classList.toggle("is-low-time", medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD);
   }
+
+  const emergBedsEl = document.getElementById("hudEmergencyBeds");
+  if (emergBedsEl) {
+    const availEmerg = treatmentRooms.filter((r) => r.type === "EMERGENCY" && r.status === "AVAILABLE").length;
+    const totalEmerg = treatmentRooms.filter((r) => r.type === "EMERGENCY").length;
+    emergBedsEl.textContent = `${availEmerg} / ${totalEmerg}`;
+  }
 }
 
 const START_BUTTON_BOUNDS = {
@@ -2405,6 +2449,7 @@ function startLevel1() {
   }
   gameState = "PLAYING";
   resetEnvSwitches();
+  resetTreatmentRooms();
   renderGameHud();
   renderPatientInfoPanel(true);
   drawHospitalScreen();
@@ -2535,6 +2580,7 @@ function restartGame() {
   }
 
   resetEnvSwitches();
+  resetTreatmentRooms();
   renderGameHud();
   renderPatientInfoPanel(true);
   drawHospitalScreen();
@@ -2797,30 +2843,38 @@ function startPatientTreatment(patientId) {
   }
 
   if (!patient.assignedDoctorId || !patient.assignedNurseId) {
-    if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
-    playSoundEffect("warning");
-  } else {
-    playSoundEffect("treatment_complete");
-  }
-  showAssignmentFeedback(
+    showAssignmentFeedback(
       `Assign both a Doctor and a Nurse to ${patient.name} before starting treatment.`,
       "error"
     );
     return false;
   }
 
+  const urgency = getPatientUrgency(patient.id);
+  const room = findAvailableRoomForPatient(urgency);
+  if (!room) {
+    showAssignmentFeedback(
+      urgency === "HIGH"
+        ? "All Emergency and Treatment rooms are currently OCCUPIED!"
+        : "Normal Treatment Rooms are currently OCCUPIED!",
+      "error"
+    );
+    return false;
+  }
+
+  room.status = "OCCUPIED";
+  room.patientId = patient.id;
+  patient.assignedRoomId = room.id;
+  patient.x = room.bedX;
+  patient.y = room.bedY;
+
   patient.state = "in_treatment";
   patient.treatmentElapsed = 0;
   patient.treatmentProgress = 0;
   playSoundEffect("start_treatment");
 
-  if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
-    playSoundEffect("warning");
-  } else {
-    playSoundEffect("treatment_complete");
-  }
   showAssignmentFeedback(
-    `Treatment started for ${patient.name} (${TREATMENT_DURATION_SECONDS}s).`,
+    `Treatment started for ${patient.name} in ${room.name} (${TREATMENT_DURATION_SECONDS}s).`,
     "info"
   );
 
@@ -2869,6 +2923,9 @@ function finishPatientTreatment(patient) {
     }
     patient.assignedNurseId = null;
   }
+
+  releaseRoomForPatient(patient.id);
+  patient.assignedRoomId = null;
 
   const index = patients.findIndex((p) => p.id === patient.id);
   if (index !== -1) {
