@@ -962,6 +962,153 @@ let timeRemaining = INITIAL_GAME_TIME;
 let lowTimeWarningShown = false;
 let gameState = "INTRO"; // "INTRO" | "PLAYING" | "WON" | "LOST"
 
+// ============================================================================
+// PART 17: WEB AUDIO SOUND EFFECTS & HOSPITAL AMBIENCE
+// ============================================================================
+
+const audioState = {
+  enabled: true,
+  unlocked: false,
+  volume: 0.5,
+  ctx: null,
+  ambienceGain: null,
+  ambienceOsc: null,
+  lastSfxAt: {}
+};
+
+function ensureAudioContext() {
+  if (!audioState.enabled || typeof window === "undefined") {
+    return null;
+  }
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    return null;
+  }
+  if (!audioState.ctx) {
+    audioState.ctx = new AudioCtx();
+  }
+  if (audioState.ctx.state === "suspended" && typeof audioState.ctx.resume === "function") {
+    audioState.ctx.resume().catch(() => {});
+  }
+  audioState.unlocked = true;
+  return audioState.ctx;
+}
+
+function unlockAudioAndAmbience() {
+  const actx = ensureAudioContext();
+  if (!actx || !audioState.enabled) {
+    return;
+  }
+  if (!audioState.ambienceOsc) {
+    const osc = actx.createOscillator();
+    const gain = actx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 110;
+    gain.gain.value = 0.015 * audioState.volume;
+    osc.connect(gain);
+    gain.connect(actx.destination);
+    osc.start();
+    audioState.ambienceOsc = osc;
+    audioState.ambienceGain = gain;
+  }
+}
+
+function updateAmbienceVolume() {
+  if (audioState.ambienceGain) {
+    audioState.ambienceGain.gain.value = audioState.enabled ? 0.015 * audioState.volume : 0;
+  }
+}
+
+function playTone(freq, duration, type = "sine", gainScale = 0.12, delay = 0) {
+  if (!audioState.enabled || !audioState.unlocked) {
+    return;
+  }
+  const actx = audioState.ctx;
+  if (!actx) {
+    return;
+  }
+
+  const now = actx.currentTime + delay;
+  const osc = actx.createOscillator();
+  const gain = actx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+  gain.gain.setValueAtTime(Math.max(0.0001, gainScale * audioState.volume), now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(actx.destination);
+  osc.start(now);
+  osc.stop(now + duration);
+}
+
+function playSoundEffect(name) {
+  if (!audioState.enabled || !audioState.unlocked) {
+    return;
+  }
+  const nowMs = Date.now();
+  if (audioState.lastSfxAt[name] && nowMs - audioState.lastSfxAt[name] < 120) {
+    return;
+  }
+  audioState.lastSfxAt[name] = nowMs;
+
+  if (name === "click") {
+    playTone(620, 0.06, "triangle", 0.08);
+  } else if (name === "arrival") {
+    playTone(523.25, 0.1, "sine", 0.09, 0);
+    playTone(659.25, 0.12, "sine", 0.09, 0.08);
+  } else if (name === "start_treatment") {
+    playTone(440, 0.09, "triangle", 0.1, 0);
+    playTone(554.37, 0.12, "triangle", 0.1, 0.07);
+  } else if (name === "treatment_complete") {
+    playTone(523.25, 0.1, "sine", 0.12, 0);
+    playTone(659.25, 0.1, "sine", 0.12, 0.08);
+    playTone(783.99, 0.16, "sine", 0.12, 0.16);
+  } else if (name === "win") {
+    playTone(523.25, 0.12, "triangle", 0.14, 0);
+    playTone(659.25, 0.12, "triangle", 0.14, 0.1);
+    playTone(783.99, 0.14, "triangle", 0.14, 0.2);
+    playTone(1046.5, 0.24, "triangle", 0.15, 0.32);
+  } else if (name === "lose") {
+    playTone(392, 0.16, "sawtooth", 0.08, 0);
+    playTone(329.63, 0.18, "sawtooth", 0.08, 0.16);
+    playTone(261.63, 0.26, "sawtooth", 0.08, 0.34);
+  } else if (name === "warning") {
+    playTone(880, 0.08, "square", 0.06, 0);
+    playTone(880, 0.08, "square", 0.06, 0.12);
+  }
+}
+
+function toggleSound() {
+  audioState.enabled = !audioState.enabled;
+  if (audioState.enabled) {
+    unlockAudioAndAmbience();
+    playSoundEffect("click");
+  }
+  updateAmbienceVolume();
+  renderSoundControls();
+}
+
+function setSoundVolume(value) {
+  const num = Number(value);
+  audioState.volume = Math.max(0, Math.min(1, Number.isFinite(num) ? num / 100 : 0.5));
+  updateAmbienceVolume();
+}
+
+function renderSoundControls() {
+  if (typeof document === "undefined" || typeof document.getElementById !== "function") {
+    return;
+  }
+  const btn = document.getElementById("soundToggleBtn");
+  if (btn) {
+    btn.textContent = `Sound: ${audioState.enabled ? "ON" : "OFF"}`;
+    btn.className = `env-switch-btn ${audioState.enabled ? "is-on" : "is-off"}`;
+    if (typeof btn.setAttribute === "function") {
+      btn.setAttribute("aria-pressed", String(audioState.enabled));
+    }
+  }
+}
+
 const envSwitches = {
   lightingOn: true,
   emergencyMode: false,
@@ -970,6 +1117,11 @@ const envSwitches = {
 
 function toggleLightingSwitch() {
   envSwitches.lightingOn = !envSwitches.lightingOn;
+  if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
   showAssignmentFeedback(
     envSwitches.lightingOn
       ? "Hospital lighting switched ON (Normal lighting)."
@@ -982,6 +1134,11 @@ function toggleLightingSwitch() {
 
 function toggleEmergencySwitch() {
   envSwitches.emergencyMode = !envSwitches.emergencyMode;
+  if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
   showAssignmentFeedback(
     envSwitches.emergencyMode
       ? "EMERGENCY MODE ON: Prioritize HIGH urgency patients!"
@@ -994,6 +1151,11 @@ function toggleEmergencySwitch() {
 
 function togglePowerSwitch() {
   envSwitches.powerNormal = !envSwitches.powerNormal;
+  if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
   showAssignmentFeedback(
     envSwitches.powerNormal
       ? "Hospital power restored to NORMAL."
@@ -1069,6 +1231,28 @@ function drawEnvironmentalEffects() {
   }
 }
 
+const LEVEL_CONFIGS = {
+  1: {
+    targetTreated: 5,
+    title: "LEVEL 1: MINI HOSPITAL",
+    subtitle: "Goal: Treat 5 Patients in 120 Seconds",
+    buttonText: "START LEVEL 1",
+    winTitle: "LEVEL COMPLETED!"
+  },
+  2: {
+    targetTreated: 8,
+    title: "LEVEL 2 – EMERGENCY HOSPITAL",
+    subtitle: "Goal: Treat 8 Patients (10 Resources & Limited Staff)",
+    buttonText: "START LEVEL 2",
+    winTitle: "LEVEL 2 COMPLETED!"
+  }
+};
+let currentLevel = 1;
+
+function getTargetTreatedPatients() {
+  return LEVEL_CONFIGS[currentLevel].targetTreated;
+}
+
 function isGameOver() {
   return gameState !== "PLAYING";
 }
@@ -1078,6 +1262,12 @@ function triggerWinState() {
     return;
   }
   gameState = "WON";
+  playSoundEffect("win");
+  if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
   showAssignmentFeedback(
     `LEVEL COMPLETED! Final Score: ${score} | Treated: ${treatedCount}/${TARGET_TREATED_PATIENTS}`,
     "success"
@@ -1114,6 +1304,12 @@ function triggerLoseState() {
   }
   timeRemaining = 0;
   gameState = "LOST";
+  playSoundEffect("lose");
+  if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
   showAssignmentFeedback(
     `GAME OVER! Final Score: ${score} | Treated: ${treatedCount}/${TARGET_TREATED_PATIENTS}`,
     "error"
@@ -1307,6 +1503,7 @@ function updateArrivalSystem(deltaTime) {
       newPatient.visible = true;
       newPatient.arrivalTriggered = true;
       triggerArrivalEffect(newPatient);
+  playSoundEffect("arrival");
       patients.push(newPatient);
     }
   }
@@ -2132,7 +2329,12 @@ function updateGameTimer(deltaTime) {
 
   if (!lowTimeWarningShown && timeRemaining <= LOW_TIME_WARNING_SECONDS && timeRemaining > 0) {
     lowTimeWarningShown = true;
-    showAssignmentFeedback("Warning: 30 seconds remaining!", "error");
+    if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
+  showAssignmentFeedback("Warning: 30 seconds remaining!", "error");
   }
 
   if (timeRemaining <= 0) {
@@ -2188,6 +2390,15 @@ function isPointInBounds(x, y, bounds) {
   return x >= bounds.x && x <= bounds.x + bounds.w && y >= bounds.y && y <= bounds.y + bounds.h;
 }
 
+function selectLevel(levelNumber) {
+  currentLevel = levelNumber === 2 ? 2 : 1;
+  restartGame();
+  gameState = "INTRO";
+  renderGameHud();
+  renderPatientInfoPanel(true);
+  drawHospitalScreen();
+}
+
 function startLevel1() {
   if (gameState !== "INTRO") {
     return;
@@ -2207,33 +2418,42 @@ function drawLevel1IntroOverlay() {
     return;
   }
 
+  const cfg = LEVEL_CONFIGS[currentLevel];
+  const accent = currentLevel === 2 ? "#e63946" : "#2a9d8f";
+
   ctx.save();
   ctx.fillStyle = "rgba(22, 38, 54, 0.52)";
   ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-  const cardW = 460;
+  const cardW = 470;
   const cardH = 270;
   const cardX = (GAME_WIDTH - cardW) / 2;
   const cardY = (GAME_HEIGHT - cardH) / 2;
 
   fillRoundedRect(cardX + 4, cardY + 6, cardW, cardH, 16, "rgba(0, 0, 0, 0.25)");
-  fillRoundedRect(cardX, cardY, cardW, cardH, 16, "#ffffff", "#2a9d8f", 3);
+  fillRoundedRect(cardX, cardY, cardW, cardH, 16, "#ffffff", accent, 3);
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#2a9d8f";
-  ctx.font = "bold 24px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
-  ctx.fillText("LEVEL 1: MINI HOSPITAL", GAME_WIDTH / 2, cardY + 38);
+  ctx.fillStyle = accent;
+  ctx.font = "bold 23px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText(cfg.title, GAME_WIDTH / 2, cardY + 38);
 
   ctx.fillStyle = "#162636";
-  ctx.font = "bold 15px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
-  ctx.fillText("Goal: Treat 5 Patients in 120 Seconds", GAME_WIDTH / 2, cardY + 72);
+  ctx.font = "bold 14.5px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText(cfg.subtitle, GAME_WIDTH / 2, cardY + 72);
 
   ctx.fillStyle = "#4a6678";
-  ctx.font = "13px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
-  ctx.fillText("1. Click any patient in the waiting area or list to select them.", GAME_WIDTH / 2, cardY + 108);
-  ctx.fillText("2. Assign an AVAILABLE Doctor & Nurse, then click Start Treatment.", GAME_WIDTH / 2, cardY + 134);
-  ctx.fillText("3. Prioritize HIGH (Red) > MEDIUM (Yellow) > LOW (Green) urgency!", GAME_WIDTH / 2, cardY + 160);
+  ctx.font = "12.5px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  if (currentLevel === 2) {
+    ctx.fillText("1. Resources (10) and Staff (2 Doctors, 2 Nurses) are limited!", GAME_WIDTH / 2, cardY + 108);
+    ctx.fillText("2. Prioritize HIGH urgency patients & use Environmental Switches.", GAME_WIDTH / 2, cardY + 134);
+    ctx.fillText("3. Treat 8 patients before time or resources run out!", GAME_WIDTH / 2, cardY + 160);
+  } else {
+    ctx.fillText("1. Click any patient in the waiting area or list to select them.", GAME_WIDTH / 2, cardY + 108);
+    ctx.fillText("2. Assign an AVAILABLE Doctor & Nurse, then click Start Treatment.", GAME_WIDTH / 2, cardY + 134);
+    ctx.fillText("3. Prioritize HIGH (Red) > MEDIUM (Yellow) > LOW (Green) urgency!", GAME_WIDTH / 2, cardY + 160);
+  }
 
   fillRoundedRect(
     START_BUTTON_BOUNDS.x,
@@ -2241,12 +2461,12 @@ function drawLevel1IntroOverlay() {
     START_BUTTON_BOUNDS.w,
     START_BUTTON_BOUNDS.h,
     10,
-    "#2a9d8f"
+    accent
   );
   ctx.fillStyle = COLORS.white;
   ctx.font = "bold 15px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
   ctx.fillText(
-    "START LEVEL 1",
+    cfg.buttonText,
     GAME_WIDTH / 2,
     START_BUTTON_BOUNDS.y + START_BUTTON_BOUNDS.h / 2 + 0.5
   );
@@ -2446,7 +2666,12 @@ function assignStaffToPatient(patientId, staffId) {
   }
   const patient = patients.find((p) => p.id === patientId && p.visible);
   if (!patient) {
-    showAssignmentFeedback("Please select a patient from the waiting area or list first.", "error");
+    if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
+  showAssignmentFeedback("Please select a patient from the waiting area or list first.", "error");
     return false;
   }
 
@@ -2458,7 +2683,12 @@ function assignStaffToPatient(patientId, staffId) {
   if (staff.status === "BUSY") {
     const assignedPatient = patients.find((p) => p.id === staff.assignedPatientId);
     const targetName = assignedPatient ? assignedPatient.name : "another patient";
-    showAssignmentFeedback(
+    if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
+  showAssignmentFeedback(
       `Error: ${staff.name} is currently BUSY with ${targetName} and cannot be assigned.`,
       "error"
     );
@@ -2467,7 +2697,12 @@ function assignStaffToPatient(patientId, staffId) {
 
   if (staff.role === "doctor" && patient.assignedDoctorId) {
     const currentDoc = staffMembers.find((s) => s.id === patient.assignedDoctorId);
-    showAssignmentFeedback(
+    if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
+  showAssignmentFeedback(
       `${patient.name} already has ${currentDoc ? currentDoc.name : "a doctor"} assigned.`,
       "error"
     );
@@ -2476,7 +2711,12 @@ function assignStaffToPatient(patientId, staffId) {
 
   if (staff.role === "nurse" && patient.assignedNurseId) {
     const currentNurse = staffMembers.find((s) => s.id === patient.assignedNurseId);
-    showAssignmentFeedback(
+    if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
+  showAssignmentFeedback(
       `${patient.name} already has ${currentNurse ? currentNurse.name : "a nurse"} assigned.`,
       "error"
     );
@@ -2500,6 +2740,11 @@ function assignStaffToPatient(patientId, staffId) {
         ? "Normal priority."
         : "Lower priority.";
 
+  if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
   showAssignmentFeedback(
     `Success: ${staff.name} assigned to ${patient.name} (${urgency} urgency - ${priorityNote})`,
     "success"
@@ -2519,17 +2764,32 @@ function startPatientTreatment(patientId) {
   }
   const patient = patients.find((p) => p.id === patientId && p.visible);
   if (!patient) {
-    showAssignmentFeedback("Please select a patient first.", "error");
+    if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
+  showAssignmentFeedback("Please select a patient first.", "error");
     return false;
   }
 
   if (patient.state === "in_treatment" || patient.state === "treated") {
-    showAssignmentFeedback(`${patient.name} is already IN TREATMENT.`, "error");
+    if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
+  showAssignmentFeedback(`${patient.name} is already IN TREATMENT.`, "error");
     return false;
   }
 
   if (medicalResources <= 0) {
-    showAssignmentFeedback(
+    if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
+  showAssignmentFeedback(
       "No medical resources remaining (0/10)! Cannot start treatment.",
       "error"
     );
@@ -2537,7 +2797,12 @@ function startPatientTreatment(patientId) {
   }
 
   if (!patient.assignedDoctorId || !patient.assignedNurseId) {
-    showAssignmentFeedback(
+    if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
+  showAssignmentFeedback(
       `Assign both a Doctor and a Nurse to ${patient.name} before starting treatment.`,
       "error"
     );
@@ -2547,7 +2812,13 @@ function startPatientTreatment(patientId) {
   patient.state = "in_treatment";
   patient.treatmentElapsed = 0;
   patient.treatmentProgress = 0;
+  playSoundEffect("start_treatment");
 
+  if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
   showAssignmentFeedback(
     `Treatment started for ${patient.name} (${TREATMENT_DURATION_SECONDS}s).`,
     "info"
@@ -2616,6 +2887,11 @@ function finishPatientTreatment(patient) {
         ? ` Warning: Low resources (${medicalResources} left)!`
         : "";
 
+  if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
   showAssignmentFeedback(
     `Treatment complete for ${patient.name} (TREATED)! ${releasedNames.join(" & ")} now AVAILABLE.${resourceNote}`,
     medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD ? "error" : "success"
@@ -2672,7 +2948,12 @@ function selectHighestPriorityPatient() {
     .sort((a, b) => getUrgencyPriority(getPatientUrgency(b.id)) - getUrgencyPriority(getPatientUrgency(a.id)));
 
   if (candidates.length === 0) {
-    showAssignmentFeedback("No unassigned patients are currently waiting.", "info");
+    if (medicalResources <= LOW_RESOURCE_WARNING_THRESHOLD) {
+    playSoundEffect("warning");
+  } else {
+    playSoundEffect("treatment_complete");
+  }
+  showAssignmentFeedback("No unassigned patients are currently waiting.", "info");
     return null;
   }
 
@@ -3084,6 +3365,7 @@ function getPatientAtCanvasPoint(x, y) {
  * Select a patient when clicked directly on the HTML5 Canvas.
  */
 function handleCanvasClick(event) {
+  unlockAudioAndAmbience();
   const point = getLogicalCanvasPoint(event);
   if (!point) {
     return;
@@ -3181,7 +3463,21 @@ function bindPatientPanelControls() {
 
     const level2Btn = document.getElementById("level2Btn");
     if (level2Btn && typeof level2Btn.addEventListener === "function") {
-      level2Btn.addEventListener("click", () => selectLevel(2));
+      level2Btn.addEventListener("click", () => {
+        unlockAudioAndAmbience();
+        playSoundEffect("click");
+        selectLevel(2);
+      });
+    }
+
+    const soundBtn = document.getElementById("soundToggleBtn");
+    if (soundBtn && typeof soundBtn.addEventListener === "function") {
+      soundBtn.addEventListener("click", toggleSound);
+    }
+
+    const volSlider = document.getElementById("soundVolumeSlider");
+    if (volSlider && typeof volSlider.addEventListener === "function") {
+      volSlider.addEventListener("input", (e) => setSoundVolume(e.target.value));
     }
   }
 
