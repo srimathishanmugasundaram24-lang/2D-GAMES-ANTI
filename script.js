@@ -959,6 +959,113 @@ let timeRemaining = INITIAL_GAME_TIME;
 let lowTimeWarningShown = false;
 let gameState = "INTRO"; // "INTRO" | "PLAYING" | "WON" | "LOST"
 
+const envSwitches = {
+  lightingOn: true,
+  emergencyMode: false,
+  powerNormal: true
+};
+
+function toggleLightingSwitch() {
+  envSwitches.lightingOn = !envSwitches.lightingOn;
+  showAssignmentFeedback(
+    envSwitches.lightingOn
+      ? "Hospital lighting switched ON (Normal lighting)."
+      : "Hospital lighting switched OFF (Dim mode active).",
+    envSwitches.lightingOn ? "info" : "error"
+  );
+  renderEnvSwitches();
+  drawHospitalScreen();
+}
+
+function toggleEmergencySwitch() {
+  envSwitches.emergencyMode = !envSwitches.emergencyMode;
+  showAssignmentFeedback(
+    envSwitches.emergencyMode
+      ? "EMERGENCY MODE ON: Prioritize HIGH urgency patients!"
+      : "Emergency mode OFF: Returned to normal operations.",
+    envSwitches.emergencyMode ? "error" : "info"
+  );
+  renderEnvSwitches();
+  drawHospitalScreen();
+}
+
+function togglePowerSwitch() {
+  envSwitches.powerNormal = !envSwitches.powerNormal;
+  showAssignmentFeedback(
+    envSwitches.powerNormal
+      ? "Hospital power restored to NORMAL."
+      : "Warning: Hospital power is LOW!",
+    envSwitches.powerNormal ? "success" : "error"
+  );
+  renderEnvSwitches();
+  drawHospitalScreen();
+}
+
+function resetEnvSwitches() {
+  envSwitches.lightingOn = true;
+  envSwitches.emergencyMode = false;
+  envSwitches.powerNormal = true;
+  renderEnvSwitches();
+}
+
+function renderEnvSwitches() {
+  if (typeof document === "undefined" || typeof document.getElementById !== "function") {
+    return;
+  }
+
+  const lightBtn = document.getElementById("switchLightingBtn");
+  const emergBtn = document.getElementById("switchEmergencyBtn");
+  const powerBtn = document.getElementById("switchPowerBtn");
+
+  if (lightBtn) {
+    lightBtn.textContent = `Lighting: ${envSwitches.lightingOn ? "ON" : "OFF"}`;
+    lightBtn.className = `env-switch-btn ${envSwitches.lightingOn ? "is-on" : "is-off"}`;
+    if (typeof lightBtn.setAttribute === "function") {
+      lightBtn.setAttribute("aria-pressed", String(envSwitches.lightingOn));
+    }
+  }
+
+  if (emergBtn) {
+    emergBtn.textContent = `Emergency: ${envSwitches.emergencyMode ? "ON" : "OFF"}`;
+    emergBtn.className = `env-switch-btn ${envSwitches.emergencyMode ? "is-alert" : "is-off"}`;
+    if (typeof emergBtn.setAttribute === "function") {
+      emergBtn.setAttribute("aria-pressed", String(envSwitches.emergencyMode));
+    }
+  }
+
+  if (powerBtn) {
+    powerBtn.textContent = `Power: ${envSwitches.powerNormal ? "NORMAL" : "LOW"}`;
+    powerBtn.className = `env-switch-btn ${envSwitches.powerNormal ? "is-on" : "is-alert"}`;
+    if (typeof powerBtn.setAttribute === "function") {
+      powerBtn.setAttribute("aria-pressed", String(envSwitches.powerNormal));
+    }
+  }
+}
+
+function drawEnvironmentalEffects() {
+  // Dim hospital environment when Lighting is OFF
+  if (!envSwitches.lightingOn) {
+    ctx.save();
+    ctx.fillStyle = "rgba(12, 24, 38, 0.38)";
+    ctx.fillRect(0, 52, GAME_WIDTH, GAME_HEIGHT - 52);
+    ctx.restore();
+  }
+
+  // Emergency mode alert banner in corridor
+  if (envSwitches.emergencyMode) {
+    const pulse = 0.85 + Math.sin(animationElapsed * 6) * 0.15;
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    fillRoundedRect(216, 272, 360, 26, 13, "#e63946", "#ffffff", 1.8);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 11.5px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+    ctx.fillText("EMERGENCY MODE: PRIORITIZE HIGH URGENCY!", 396, 285.5);
+    ctx.restore();
+  }
+}
+
 function isGameOver() {
   return gameState !== "PLAYING";
 }
@@ -1984,6 +2091,7 @@ function drawHospitalScreen() {
   drawArrivalEffects();
   drawStaff();
   drawPatients();
+  drawEnvironmentalEffects();
   drawWaitingFullBanner();
   drawLevel1IntroOverlay();
   drawGameEndOverlay();
@@ -2052,6 +2160,7 @@ function startLevel1() {
     return;
   }
   gameState = "PLAYING";
+  resetEnvSwitches();
   renderGameHud();
   renderPatientInfoPanel(true);
   drawHospitalScreen();
@@ -2170,6 +2279,7 @@ function restartGame() {
     }
   }
 
+  resetEnvSwitches();
   renderGameHud();
   renderPatientInfoPanel(true);
   drawHospitalScreen();
@@ -2986,6 +3096,21 @@ function bindPatientPanelControls() {
           startPatientTreatment(selectedPatientId);
         }
       });
+    }
+
+    const lightBtn = document.getElementById("switchLightingBtn");
+    if (lightBtn && typeof lightBtn.addEventListener === "function") {
+      lightBtn.addEventListener("click", toggleLightingSwitch);
+    }
+
+    const emergBtn = document.getElementById("switchEmergencyBtn");
+    if (emergBtn && typeof emergBtn.addEventListener === "function") {
+      emergBtn.addEventListener("click", toggleEmergencySwitch);
+    }
+
+    const powerBtn = document.getElementById("switchPowerBtn");
+    if (powerBtn && typeof powerBtn.addEventListener === "function") {
+      powerBtn.addEventListener("click", togglePowerSwitch);
     }
   }
 

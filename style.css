@@ -88,6 +88,46 @@ body {
   color: #c92a2a;
 }
 
+/* Part 14: Environmental Switches */
+.env-switches {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.env-switch-btn {
+  border: 1.5px solid #cbd5e1;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 5px 11px;
+  cursor: pointer;
+  transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.env-switch-btn:hover {
+  transform: translateY(-1px);
+}
+
+.env-switch-btn.is-on {
+  background-color: #ebfbee;
+  border-color: #2f9e44;
+  color: #1b5e20;
+}
+
+.env-switch-btn.is-off {
+  background-color: #edf5f9;
+  border-color: #94a3b8;
+  color: #334155;
+}
+
+.env-switch-btn.is-alert {
+  background-color: #fff0f1;
+  border-color: #e63946;
+  color: #9b1c26;
+}
+
 /* Responsive layout holding canvas and Patient/Staff Information Panel */
 .game-layout {
   display: flex;
