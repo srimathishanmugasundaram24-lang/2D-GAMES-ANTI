@@ -1083,14 +1083,24 @@ function triggerWinState() {
     "success"
   );
   renderGameHud();
-  if (treatedCount >= TARGET_TREATED_PATIENTS) {
+  if (treatedCount >= getTargetTreatedPatients()) {
     triggerWinState();
     return;
   }
 
+  if (currentLevel === 2 && medicalResources <= 0) {
+    triggerLoseState("No medical resources remaining");
+    return;
+  }
+
   renderGameHud();
-  if (treatedCount >= TARGET_TREATED_PATIENTS) {
+  if (treatedCount >= getTargetTreatedPatients()) {
     triggerWinState();
+    return;
+  }
+
+  if (currentLevel === 2 && medicalResources <= 0) {
+    triggerLoseState("No medical resources remaining");
     return;
   }
 
@@ -1109,14 +1119,24 @@ function triggerLoseState() {
     "error"
   );
   renderGameHud();
-  if (treatedCount >= TARGET_TREATED_PATIENTS) {
+  if (treatedCount >= getTargetTreatedPatients()) {
     triggerWinState();
     return;
   }
 
+  if (currentLevel === 2 && medicalResources <= 0) {
+    triggerLoseState("No medical resources remaining");
+    return;
+  }
+
   renderGameHud();
-  if (treatedCount >= TARGET_TREATED_PATIENTS) {
+  if (treatedCount >= getTargetTreatedPatients()) {
     triggerWinState();
+    return;
+  }
+
+  if (currentLevel === 2 && medicalResources <= 0) {
+    triggerLoseState("No medical resources remaining");
     return;
   }
 
@@ -2143,8 +2163,11 @@ function renderGameHud() {
   if (timerBoxEl) {
     timerBoxEl.classList.toggle("is-low-time", timeRemaining <= LOW_TIME_WARNING_SECONDS);
   }
-  if (treatedEl) treatedEl.textContent = `${treatedCount} / ${TARGET_TREATED_PATIENTS}`;
+  if (treatedEl) treatedEl.textContent = `${treatedCount} / ${getTargetTreatedPatients()}`;
   if (waitingEl) waitingEl.textContent = String(getWaitingPatientCount());
+
+  const levelEl = document.getElementById("hudLevel");
+  if (levelEl) levelEl.textContent = `Level ${currentLevel}`;
 
   const resourcesEl = document.getElementById("hudResources");
   const resourcesBoxEl = document.getElementById("hudResourcesBox");
@@ -2306,7 +2329,7 @@ function drawGameEndOverlay() {
   }
 
   const isWin = gameState === "WON";
-  const titleText = isWin ? "LEVEL COMPLETED!" : "GAME OVER!";
+  const titleText = isWin ? LEVEL_CONFIGS[currentLevel].winTitle : "GAME OVER!";
   const buttonText = isWin ? "PLAY AGAIN" : "RESTART GAME";
   const accentColor = isWin ? "#2a9d8f" : "#e63946";
 
@@ -2335,7 +2358,7 @@ function drawGameEndOverlay() {
   ctx.fillStyle = "#4a6678";
   ctx.font = "600 15px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
   ctx.fillText(
-    `Patients Treated: ${treatedCount} / ${TARGET_TREATED_PATIENTS}`,
+    `Patients Treated: ${treatedCount} / ${getTargetTreatedPatients()}`,
     GAME_WIDTH / 2,
     cardY + 136
   );
@@ -2599,8 +2622,13 @@ function finishPatientTreatment(patient) {
   );
 
   renderGameHud();
-  if (treatedCount >= TARGET_TREATED_PATIENTS) {
+  if (treatedCount >= getTargetTreatedPatients()) {
     triggerWinState();
+    return;
+  }
+
+  if (currentLevel === 2 && medicalResources <= 0) {
+    triggerLoseState("No medical resources remaining");
     return;
   }
 
@@ -2683,8 +2711,13 @@ function selectPatient(patientId) {
   }
 
   renderGameHud();
-  if (treatedCount >= TARGET_TREATED_PATIENTS) {
+  if (treatedCount >= getTargetTreatedPatients()) {
     triggerWinState();
+    return;
+  }
+
+  if (currentLevel === 2 && medicalResources <= 0) {
+    triggerLoseState("No medical resources remaining");
     return;
   }
 
@@ -3144,6 +3177,11 @@ function bindPatientPanelControls() {
     const restartBtn = document.getElementById("restartGameBtn");
     if (restartBtn && typeof restartBtn.addEventListener === "function") {
       restartBtn.addEventListener("click", restartGame);
+    }
+
+    const level2Btn = document.getElementById("level2Btn");
+    if (level2Btn && typeof level2Btn.addEventListener === "function") {
+      level2Btn.addEventListener("click", () => selectLevel(2));
     }
   }
 
