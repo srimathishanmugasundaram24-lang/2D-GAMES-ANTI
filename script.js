@@ -948,11 +948,76 @@ function getPatientUrgency(patientId) {
   return patientUrgencyById.get(patientId) || "LOW";
 }
 
+const INITIAL_GAME_TIME = 120;
+const LOW_TIME_WARNING_SECONDS = 30;
+const TARGET_TREATED_PATIENTS = 5;
+const scoredPatientIds = new Set();
+let score = 0;
+let treatedCount = 0;
+let timeRemaining = INITIAL_GAME_TIME;
+let lowTimeWarningShown = false;
+let gameState = "PLAYING"; // "PLAYING" | "WON" | "LOST"
+
+function isGameOver() {
+  return gameState !== "PLAYING";
+}
+
+function triggerWinState() {
+  if (gameState !== "PLAYING") {
+    return;
+  }
+  gameState = "WON";
+  showAssignmentFeedback(
+    `LEVEL COMPLETED! Final Score: ${score} | Treated: ${treatedCount}/${TARGET_TREATED_PATIENTS}`,
+    "success"
+  );
+  renderGameHud();
+  if (treatedCount >= TARGET_TREATED_PATIENTS) {
+    triggerWinState();
+    return;
+  }
+
+  renderGameHud();
+  if (treatedCount >= TARGET_TREATED_PATIENTS) {
+    triggerWinState();
+    return;
+  }
+
+  renderPatientInfoPanel(true);
+  drawHospitalScreen();
+}
+
+function triggerLoseState() {
+  if (gameState !== "PLAYING") {
+    return;
+  }
+  timeRemaining = 0;
+  gameState = "LOST";
+  showAssignmentFeedback(
+    `GAME OVER! Final Score: ${score} | Treated: ${treatedCount}/${TARGET_TREATED_PATIENTS}`,
+    "error"
+  );
+  renderGameHud();
+  if (treatedCount >= TARGET_TREATED_PATIENTS) {
+    triggerWinState();
+    return;
+  }
+
+  renderGameHud();
+  if (treatedCount >= TARGET_TREATED_PATIENTS) {
+    triggerWinState();
+    return;
+  }
+
+  renderPatientInfoPanel(true);
+  drawHospitalScreen();
+}
+
 /**
  * Update a patient's urgency level by unique ID and refresh displays immediately.
  */
 function setPatientUrgency(patientId, urgencyLevel) {
-  if (!URGENCY_CONFIG[urgencyLevel]) {
+  if (isGameOver() || !URGENCY_CONFIG[urgencyLevel]) {
     return false;
   }
 
@@ -1919,6 +1984,99 @@ function drawHospitalScreen() {
   drawStaff();
   drawPatients();
   drawWaitingFullBanner();
+  drawGameEndOverlay();
+}
+
+/**
+ * Update countdown timer, trigger 30s warning, and stop at 0.
+ */
+function updateGameTimer(deltaTime) {
+  if (isGameOver()) {
+    return;
+  }
+
+  timeRemaining = Math.max(0, timeRemaining - deltaTime);
+
+  if (!lowTimeWarningShown && timeRemaining <= LOW_TIME_WARNING_SECONDS && timeRemaining > 0) {
+    lowTimeWarningShown = true;
+    showAssignmentFeedback("Warning: 30 seconds remaining!", "error");
+  }
+
+  if (timeRemaining <= 0) {
+    triggerLoseState();
+  }
+}
+
+function getWaitingPatientCount() {
+  return patients.filter((p) => p.visible && p.state !== "in_treatment" && p.state !== "treated").length;
+}
+
+/**
+ * Update the top Game HUD with score, timer, treated count, and waiting count.
+ */
+function renderGameHud() {
+  if (typeof document === "undefined" || typeof document.getElementById !== "function") {
+    return;
+  }
+
+  const scoreEl = document.getElementById("hudScore");
+  const timerEl = document.getElementById("hudTimer");
+  const timerBoxEl = document.getElementById("hudTimerBox");
+  const treatedEl = document.getElementById("hudTreated");
+  const waitingEl = document.getElementById("hudWaiting");
+
+  if (scoreEl) scoreEl.textContent = String(score);
+  if (timerEl) timerEl.textContent = `${Math.ceil(timeRemaining)}s`;
+  if (timerBoxEl) {
+    timerBoxEl.classList.toggle("is-low-time", timeRemaining <= LOW_TIME_WARNING_SECONDS);
+  }
+  if (treatedEl) treatedEl.textContent = String(treatedCount);
+  if (waitingEl) waitingEl.textContent = String(getWaitingPatientCount());
+}
+
+/**
+ * Display LEVEL COMPLETED! or GAME OVER! overlay on the canvas when the game ends.
+ */
+function drawGameEndOverlay() {
+  if (!isGameOver()) {
+    return;
+  }
+
+  const isWin = gameState === "WON";
+  const titleText = isWin ? "LEVEL COMPLETED!" : "GAME OVER!";
+  const titleColor = isWin ? "#2a9d8f" : "#e63946";
+  const borderColor = isWin ? "#2a9d8f" : "#e63946";
+
+  ctx.save();
+  ctx.fillStyle = "rgba(22, 38, 54, 0.58)";
+  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+  const cardW = 380;
+  const cardH = 196;
+  const cardX = (GAME_WIDTH - cardW) / 2;
+  const cardY = (GAME_HEIGHT - cardH) / 2;
+
+  fillRoundedRect(cardX + 4, cardY + 6, cardW, cardH, 16, "rgba(0, 0, 0, 0.25)");
+  fillRoundedRect(cardX, cardY, cardW, cardH, 16, "#ffffff", borderColor, 3);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = titleColor;
+  ctx.font = "bold 26px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText(titleText, GAME_WIDTH / 2, cardY + 44);
+
+  ctx.fillStyle = "#162636";
+  ctx.font = "bold 30px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText(`Final Score: ${score}`, GAME_WIDTH / 2, cardY + 96);
+
+  ctx.fillStyle = "#4a6678";
+  ctx.font = "600 15px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  ctx.fillText(
+    `Patients Treated: ${treatedCount} / ${TARGET_TREATED_PATIENTS}`,
+    GAME_WIDTH / 2,
+    cardY + 146
+  );
+  ctx.restore();
 }
 
 /**
@@ -1984,6 +2142,9 @@ function showAssignmentFeedback(message, type = "info") {
  * Assign an available doctor or nurse to the selected patient.
  */
 function assignStaffToPatient(patientId, staffId) {
+  if (isGameOver()) {
+    return false;
+  }
   const patient = patients.find((p) => p.id === patientId && p.visible);
   if (!patient) {
     showAssignmentFeedback("Please select a patient from the waiting area or list first.", "error");
@@ -2054,6 +2215,9 @@ function assignStaffToPatient(patientId, staffId) {
  * Start treatment for a patient who has both a doctor and a nurse assigned.
  */
 function startPatientTreatment(patientId) {
+  if (isGameOver()) {
+    return false;
+  }
   const patient = patients.find((p) => p.id === patientId && p.visible);
   if (!patient) {
     showAssignmentFeedback("Please select a patient first.", "error");
@@ -2095,6 +2259,14 @@ function finishPatientTreatment(patient) {
   patient.state = "treated";
   patient.treatmentProgress = 1;
 
+  if (!scoredPatientIds.has(patient.id)) {
+    scoredPatientIds.add(patient.id);
+    const urgency = getPatientUrgency(patient.id);
+    const basePoints = urgency === "HIGH" ? 30 : urgency === "MEDIUM" ? 20 : 10;
+    score += basePoints;
+    treatedCount += 1;
+  }
+
   const releasedNames = [];
   if (patient.assignedDoctorId) {
     const doc = staffMembers.find((s) => s.id === patient.assignedDoctorId);
@@ -2131,6 +2303,12 @@ function finishPatientTreatment(patient) {
     "success"
   );
 
+  renderGameHud();
+  if (treatedCount >= TARGET_TREATED_PATIENTS) {
+    triggerWinState();
+    return;
+  }
+
   renderPatientInfoPanel(true);
   drawHospitalScreen();
 }
@@ -2163,6 +2341,9 @@ function updateTreatments(deltaTime) {
  * Select the highest-priority unassigned patient waiting in the hospital.
  */
 function selectHighestPriorityPatient() {
+  if (isGameOver()) {
+    return null;
+  }
   const candidates = patients
     .filter((p) => p.visible && p.state !== "in_treatment" && (!p.assignedDoctorId || !p.assignedNurseId))
     .sort((a, b) => getUrgencyPriority(getPatientUrgency(b.id)) - getUrgencyPriority(getPatientUrgency(a.id)));
@@ -2196,11 +2377,20 @@ function getPatientStatusLabel(patient) {
  * Select a patient by ID (or pass null to clear selection) and sync UI + canvas.
  */
 function selectPatient(patientId) {
+  if (isGameOver()) {
+    return;
+  }
   if (patientId === null) {
     selectedPatientId = null;
   } else {
     const exists = patients.some((patient) => patient.id === patientId && patient.visible);
     selectedPatientId = exists ? patientId : null;
+  }
+
+  renderGameHud();
+  if (treatedCount >= TARGET_TREATED_PATIENTS) {
+    triggerWinState();
+    return;
   }
 
   renderPatientInfoPanel(true);
@@ -2562,6 +2752,9 @@ function getPatientAtCanvasPoint(x, y) {
  * Select a patient when clicked directly on the HTML5 Canvas.
  */
 function handleCanvasClick(event) {
+  if (isGameOver()) {
+    return;
+  }
   const point = getLogicalCanvasPoint(event);
   if (!point) {
     return;
@@ -2642,10 +2835,14 @@ function animationLoop(timestamp) {
   const deltaTime = Math.min((timestamp - lastFrameTime) / 1000, 0.05);
   lastFrameTime = timestamp;
 
-  updateArrivalSystem(deltaTime);
-  updatePatients(deltaTime);
-  updateTreatments(deltaTime);
+  updateGameTimer(deltaTime);
+  if (!isGameOver()) {
+    updateArrivalSystem(deltaTime);
+    updatePatients(deltaTime);
+    updateTreatments(deltaTime);
+  }
   updateStaff(deltaTime);
+  renderGameHud();
   renderPatientInfoPanel(false);
   renderTreatmentProgressUI();
   drawHospitalScreen();
