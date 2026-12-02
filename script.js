@@ -750,6 +750,7 @@ const URGENCY_CONFIG = {
 // Urgency data keyed by each patient's unique ID
 const patientUrgencyById = new Map();
 let selectedPatientId = null;
+let selectedPatient = null;
 let lastRenderedPanelSignature = "";
 
 // Organized non-overlapping waiting spots (chairs 0-5 plus 2 standing spots)
@@ -1214,7 +1215,7 @@ function updatePatients(deltaTime) {
       patient.spawnProgress = Math.min(1, patient.spawnProgress + deltaTime * 2.4);
     }
 
-    if (patient.state === "waiting") {
+    if (patient.state === "waiting" || patient.state === "in_treatment" || patient.state === "treated") {
       patient.idlePhase += deltaTime * 3.2;
       return;
     }
@@ -2256,6 +2257,9 @@ function startPatientTreatment(patientId) {
  * Complete treatment, release assigned staff to AVAILABLE, and remove patient from waiting area.
  */
 function finishPatientTreatment(patient) {
+  if (patient.state === "treated") {
+    return;
+  }
   patient.state = "treated";
   patient.treatmentProgress = 1;
 
@@ -2426,6 +2430,7 @@ function renderSelectedPatientDetails() {
   const priorityTagEl = document.getElementById("detailPriorityTag");
   const statusEl = document.getElementById("detailPatientStatus");
   const urgencyEl = document.getElementById("detailPatientUrgency");
+  const requiredStaffEl = document.getElementById("detailRequiredStaff");
   const doctorEl = document.getElementById("detailAssignedDoctor");
   const nurseEl = document.getElementById("detailAssignedNurse");
   const startBtn = document.getElementById("startTreatmentBtn");
@@ -2452,6 +2457,9 @@ function renderSelectedPatientDetails() {
   if (urgencyEl) {
     urgencyEl.textContent = urgency;
     urgencyEl.className = `urgency-pill ${urgencyClass}`;
+  }
+  if (requiredStaffEl) {
+    requiredStaffEl.textContent = "Doctor + Nurse";
   }
 
   const assignedDoc = staffMembers.find((s) => s.id === selectedPatient.assignedDoctorId);

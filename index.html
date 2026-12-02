@@ -37,128 +37,132 @@
     </header>
 
     <main class="game-layout">
-    <section class="game-wrapper">
-      <!-- HTML5 Canvas for the game screen -->
-      <canvas id="gameCanvas" aria-label="G0277 – Mini Hospital Game Screen">
-        Your browser does not support the HTML5 Canvas element.
-      </canvas>
-    </section>
+      <section class="game-wrapper">
+        <!-- HTML5 Canvas for the game screen -->
+        <canvas id="gameCanvas" aria-label="G0277 – Mini Hospital Game Screen">
+          Your browser does not support the HTML5 Canvas element.
+        </canvas>
+      </section>
 
-    <!-- Part 6, 7 & 8: Patient Information & Staff Assignment Panel -->
-    <aside class="patient-panel" aria-label="Patient Information and Staff Assignment Panel">
-      <div class="panel-header">
-        <div>
-          <h2>Patient Information</h2>
-          <p class="panel-subtitle">Urgency &amp; Staff Assignment</p>
-        </div>
-        <span id="panelPatientCount" class="panel-count-badge">0 / 8</span>
-      </div>
-
-      <!-- Success / Error Feedback Message -->
-      <div id="assignmentFeedback" class="feedback-banner is-hidden" role="status" aria-live="polite"></div>
-
-      <!-- Selected Patient Details Card -->
-      <section id="selectedPatientBox" class="selected-box" aria-live="polite">
-        <div id="noSelectionMessage" class="no-selection-msg">
-          <strong>No patient selected</strong>
-          <span>Click any patient in the waiting area or select one from the list below.</span>
-          <button id="selectPriorityBtn" type="button" class="priority-select-btn">
-            Select Highest Priority Patient
-          </button>
+      <!-- Part 6, 7 & 8: Patient Information & Staff Assignment Panel -->
+      <aside class="patient-panel" aria-label="Patient Information and Staff Assignment Panel">
+        <div class="panel-header">
+          <div>
+            <h2>Patient Information</h2>
+            <p class="panel-subtitle">Urgency &amp; Staff Assignment</p>
+          </div>
+          <span id="panelPatientCount" class="panel-count-badge">0 / 8</span>
         </div>
 
-        <div id="selectedPatientDetails" class="selected-details is-hidden">
-          <div class="selected-top-row">
-            <div class="selected-identity">
-              <span id="detailPatientSwatch" class="patient-color-swatch"></span>
-              <div>
-                <h3 id="detailPatientName" class="detail-name">Patient Name</h3>
-                <div class="detail-sub-tags">
-                  <span id="detailPatientId" class="patient-id-tag">patient-1</span>
-                  <span id="detailPriorityTag" class="priority-tag">High Priority</span>
+        <!-- Success / Error Feedback Message -->
+        <div id="assignmentFeedback" class="feedback-banner is-hidden" role="status" aria-live="polite"></div>
+
+        <!-- Selected Patient Details Card -->
+        <section id="selectedPatientBox" class="selected-box" aria-live="polite">
+          <div id="noSelectionMessage" class="no-selection-msg">
+            <strong>No patient selected</strong>
+            <span>Click any patient in the waiting area or select one from the list below.</span>
+            <button id="selectPriorityBtn" type="button" class="priority-select-btn">
+              Select Highest Priority Patient
+            </button>
+          </div>
+
+          <div id="selectedPatientDetails" class="selected-details is-hidden">
+            <div class="selected-top-row">
+              <div class="selected-identity">
+                <span id="detailPatientSwatch" class="patient-color-swatch"></span>
+                <div>
+                  <h3 id="detailPatientName" class="detail-name">Patient Name</h3>
+                  <div class="detail-sub-tags">
+                    <span id="detailPatientId" class="patient-id-tag">patient-1</span>
+                    <span id="detailPriorityTag" class="priority-tag">High Priority</span>
+                  </div>
+                </div>
+              </div>
+              <button id="clearSelectionBtn" type="button" class="clear-btn" title="Deselect patient">
+                Clear
+              </button>
+            </div>
+
+            <div class="detail-info-grid">
+              <div class="detail-field">
+                <span class="detail-label">Status</span>
+                <span id="detailPatientStatus" class="detail-value">Waiting</span>
+              </div>
+              <div class="detail-field">
+                <span class="detail-label">Urgency</span>
+                <span id="detailPatientUrgency" class="urgency-pill urgency-low">LOW</span>
+              </div>
+              <div class="detail-field">
+                <span class="detail-label">Required Staff</span>
+                <span id="detailRequiredStaff" class="detail-value">Doctor + Nurse</span>
+              </div>
+            </div>
+
+            <div class="urgency-controls">
+              <span class="detail-label">Change Urgency</span>
+              <div class="urgency-btn-group" role="group" aria-label="Change patient urgency">
+                <button type="button" class="urgency-btn urgency-low" data-urgency="LOW">LOW</button>
+                <button type="button" class="urgency-btn urgency-medium" data-urgency="MEDIUM">MEDIUM</button>
+                <button type="button" class="urgency-btn urgency-high" data-urgency="HIGH">HIGH</button>
+              </div>
+            </div>
+
+            <!-- Assigned Staff Display & Treatment Completion -->
+            <div class="assigned-staff-box">
+              <span class="detail-label">Assigned Staff</span>
+              <div class="assigned-staff-grid">
+                <div class="assigned-slot">
+                  <span class="slot-role">Doctor:</span>
+                  <span id="detailAssignedDoctor" class="slot-name is-unassigned">Unassigned</span>
+                </div>
+                <div class="assigned-slot">
+                  <span class="slot-role">Nurse:</span>
+                  <span id="detailAssignedNurse" class="slot-name is-unassigned">Unassigned</span>
+                </div>
+              </div>
+              <button id="startTreatmentBtn" type="button" class="start-treatment-btn is-hidden">
+                Start Treatment
+              </button>
+
+              <!-- Treatment Progress Bar (shown when IN TREATMENT) -->
+              <div id="treatmentProgressBox" class="treatment-progress-box is-hidden">
+                <div class="progress-header">
+                  <span class="detail-label">Treatment Progress</span>
+                  <span id="treatmentProgressText" class="progress-percent">0%</span>
+                </div>
+                <div class="progress-track">
+                  <div id="treatmentProgressFill" class="progress-fill"></div>
                 </div>
               </div>
             </div>
-            <button id="clearSelectionBtn" type="button" class="clear-btn" title="Deselect patient">
-              Clear
-            </button>
           </div>
+        </section>
 
-          <div class="detail-info-grid">
-            <div class="detail-field">
-              <span class="detail-label">Status</span>
-              <span id="detailPatientStatus" class="detail-value">Waiting</span>
-            </div>
-            <div class="detail-field">
-              <span class="detail-label">Urgency</span>
-              <span id="detailPatientUrgency" class="urgency-pill urgency-low">LOW</span>
-            </div>
+        <!-- Staff Availability & Assignment Roster -->
+        <section class="staff-section" aria-label="Hospital Staff Availability">
+          <div class="list-section-header">
+            <span class="list-title">Doctors &amp; Nurses</span>
+            <span id="staffSummaryText" class="staff-summary">4 Available</span>
           </div>
+          <ul id="staffList" class="staff-list"></ul>
+        </section>
 
-          <div class="urgency-controls">
-            <span class="detail-label">Change Urgency</span>
-            <div class="urgency-btn-group" role="group" aria-label="Change patient urgency">
-              <button type="button" class="urgency-btn urgency-low" data-urgency="LOW">LOW</button>
-              <button type="button" class="urgency-btn urgency-medium" data-urgency="MEDIUM">MEDIUM</button>
-              <button type="button" class="urgency-btn urgency-high" data-urgency="HIGH">HIGH</button>
-            </div>
-          </div>
-
-          <!-- Assigned Staff Display & Treatment Completion -->
-          <div class="assigned-staff-box">
-            <span class="detail-label">Assigned Staff</span>
-            <div class="assigned-staff-grid">
-              <div class="assigned-slot">
-                <span class="slot-role">Doctor:</span>
-                <span id="detailAssignedDoctor" class="slot-name is-unassigned">Unassigned</span>
-              </div>
-              <div class="assigned-slot">
-                <span class="slot-role">Nurse:</span>
-                <span id="detailAssignedNurse" class="slot-name is-unassigned">Unassigned</span>
-              </div>
-            </div>
-            <button id="startTreatmentBtn" type="button" class="start-treatment-btn is-hidden">
-              Start Treatment
-            </button>
-
-            <!-- Treatment Progress Bar (shown when IN TREATMENT) -->
-            <div id="treatmentProgressBox" class="treatment-progress-box is-hidden">
-              <div class="progress-header">
-                <span class="detail-label">Treatment Progress</span>
-                <span id="treatmentProgressText" class="progress-percent">0%</span>
-              </div>
-              <div class="progress-track">
-                <div id="treatmentProgressFill" class="progress-fill"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Staff Availability & Assignment Roster -->
-      <section class="staff-section" aria-label="Hospital Staff Availability">
+        <!-- Priority-Sorted Patient List -->
         <div class="list-section-header">
-          <span class="list-title">Doctors &amp; Nurses</span>
-          <span id="staffSummaryText" class="staff-summary">4 Available</span>
+          <span class="list-title">Patients (Priority Order)</span>
+          <div class="urgency-legend" aria-label="Urgency Color Legend">
+            <span class="legend-item"><span class="urgency-dot urgency-low"></span>LOW</span>
+            <span class="legend-item"><span class="urgency-dot urgency-medium"></span>MED</span>
+            <span class="legend-item"><span class="urgency-dot urgency-high"></span>HIGH</span>
+          </div>
         </div>
-        <ul id="staffList" class="staff-list"></ul>
-      </section>
 
-      <!-- Priority-Sorted Patient List -->
-      <div class="list-section-header">
-        <span class="list-title">Patients (Priority Order)</span>
-        <div class="urgency-legend" aria-label="Urgency Color Legend">
-          <span class="legend-item"><span class="urgency-dot urgency-low"></span>LOW</span>
-          <span class="legend-item"><span class="urgency-dot urgency-medium"></span>MED</span>
-          <span class="legend-item"><span class="urgency-dot urgency-high"></span>HIGH</span>
-        </div>
-      </div>
-
-      <ul id="patientList" class="patient-list">
-        <li class="patient-empty">Waiting for patients to arrive...</li>
-      </ul>
-    </aside>
-  </main>
+        <ul id="patientList" class="patient-list">
+          <li class="patient-empty">Waiting for patients to arrive...</li>
+        </ul>
+      </aside>
+    </main>
   </div>
 
   <!-- Connect external JavaScript file -->
