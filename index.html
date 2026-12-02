@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,6 +8,7 @@
   <!-- Connect external stylesheet -->
   <link rel="stylesheet" href="style.css" />
 </head>
+
 <body>
   <main class="game-layout">
     <section class="game-wrapper">
@@ -16,21 +18,27 @@
       </canvas>
     </section>
 
-    <!-- Part 6 & 7: Interactive Patient Information Panel -->
-    <aside class="patient-panel" aria-label="Patient Information Panel">
+    <!-- Part 6, 7 & 8: Patient Information & Staff Assignment Panel -->
+    <aside class="patient-panel" aria-label="Patient Information and Staff Assignment Panel">
       <div class="panel-header">
         <div>
           <h2>Patient Information</h2>
-          <p class="panel-subtitle">Select &amp; Manage Urgency</p>
+          <p class="panel-subtitle">Urgency &amp; Staff Assignment</p>
         </div>
         <span id="panelPatientCount" class="panel-count-badge">0 / 8</span>
       </div>
+
+      <!-- Success / Error Feedback Message -->
+      <div id="assignmentFeedback" class="feedback-banner is-hidden" role="status" aria-live="polite"></div>
 
       <!-- Selected Patient Details Card -->
       <section id="selectedPatientBox" class="selected-box" aria-live="polite">
         <div id="noSelectionMessage" class="no-selection-msg">
           <strong>No patient selected</strong>
           <span>Click any patient in the waiting area or select one from the list below.</span>
+          <button id="selectPriorityBtn" type="button" class="priority-select-btn">
+            Select Highest Priority Patient
+          </button>
         </div>
 
         <div id="selectedPatientDetails" class="selected-details is-hidden">
@@ -39,7 +47,10 @@
               <span id="detailPatientSwatch" class="patient-color-swatch"></span>
               <div>
                 <h3 id="detailPatientName" class="detail-name">Patient Name</h3>
-                <span id="detailPatientId" class="patient-id-tag">patient-1</span>
+                <div class="detail-sub-tags">
+                  <span id="detailPatientId" class="patient-id-tag">patient-1</span>
+                  <span id="detailPriorityTag" class="priority-tag">High Priority</span>
+                </div>
               </div>
             </div>
             <button id="clearSelectionBtn" type="button" class="clear-btn" title="Deselect patient">
@@ -66,11 +77,39 @@
               <button type="button" class="urgency-btn urgency-high" data-urgency="HIGH">HIGH</button>
             </div>
           </div>
+
+          <!-- Assigned Staff Display & Treatment Completion -->
+          <div class="assigned-staff-box">
+            <span class="detail-label">Assigned Staff</span>
+            <div class="assigned-staff-grid">
+              <div class="assigned-slot">
+                <span class="slot-role">Doctor:</span>
+                <span id="detailAssignedDoctor" class="slot-name is-unassigned">Unassigned</span>
+              </div>
+              <div class="assigned-slot">
+                <span class="slot-role">Nurse:</span>
+                <span id="detailAssignedNurse" class="slot-name is-unassigned">Unassigned</span>
+              </div>
+            </div>
+            <button id="completeTreatmentBtn" type="button" class="complete-btn is-hidden">
+              Complete Treatment
+            </button>
+          </div>
         </div>
       </section>
 
+      <!-- Staff Availability & Assignment Roster -->
+      <section class="staff-section" aria-label="Hospital Staff Availability">
+        <div class="list-section-header">
+          <span class="list-title">Doctors &amp; Nurses</span>
+          <span id="staffSummaryText" class="staff-summary">4 Available</span>
+        </div>
+        <ul id="staffList" class="staff-list"></ul>
+      </section>
+
+      <!-- Priority-Sorted Patient List -->
       <div class="list-section-header">
-        <span class="list-title">Patients in Hospital</span>
+        <span class="list-title">Patients (Priority Order)</span>
         <div class="urgency-legend" aria-label="Urgency Color Legend">
           <span class="legend-item"><span class="urgency-dot urgency-low"></span>LOW</span>
           <span class="legend-item"><span class="urgency-dot urgency-medium"></span>MED</span>
@@ -87,4 +126,5 @@
   <!-- Connect external JavaScript file -->
   <script src="script.js"></script>
 </body>
+
 </html>

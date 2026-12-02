@@ -19,18 +19,18 @@ body {
   color: #162636;
 }
 
-/* Responsive layout holding canvas and Patient Information Panel */
+/* Responsive layout holding canvas and Patient/Staff Information Panel */
 .game-layout {
   display: flex;
   align-items: stretch;
   justify-content: center;
   gap: 16px;
-  width: min(1340px, 100%);
+  width: min(1380px, 100%);
 }
 
 /* Responsive container that keeps the 16:9 game aspect ratio */
 .game-wrapper {
-  width: min(960px, calc(100vw - 360px), calc(92dvh * 16 / 9));
+  width: min(960px, calc(100vw - 395px), calc(92dvh * 16 / 9));
   aspect-ratio: 16 / 9;
   display: flex;
   align-items: center;
@@ -49,10 +49,11 @@ body {
   background-color: #eef7fa;
 }
 
-/* Patient Information Panel */
+/* Patient Information & Staff Panel */
 .patient-panel {
-  width: 320px;
-  max-height: calc(min(960px, calc(100vw - 360px), calc(92dvh * 16 / 9)) * 9 / 16);
+  width: 355px;
+  max-height: 92dvh;
+  overflow-y: auto;
   background-color: #f6fbfd;
   border: 3px solid #7ec8e3;
   border-radius: 14px;
@@ -60,7 +61,7 @@ body {
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 
 .panel-header {
@@ -73,13 +74,13 @@ body {
 }
 
 .panel-header h2 {
-  font-size: 1.02rem;
+  font-size: 1rem;
   color: #162636;
   line-height: 1.2;
 }
 
 .panel-subtitle {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   color: #4a6678;
   margin-top: 2px;
 }
@@ -89,7 +90,7 @@ body {
   color: #2f855a;
   border: 1.5px solid #74c69d;
   border-radius: 999px;
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 700;
   padding: 4px 10px;
   white-space: nowrap;
@@ -101,12 +102,40 @@ body {
   border-color: #e63946;
 }
 
+/* Feedback Banner (Success & Error messages) */
+.feedback-banner {
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+  border: 1.5px solid transparent;
+}
+
+.feedback-banner.is-success {
+  background-color: #ebfbee;
+  border-color: #2f9e44;
+  color: #1b5e20;
+}
+
+.feedback-banner.is-error {
+  background-color: #fff0f1;
+  border-color: #e63946;
+  color: #9b1c26;
+}
+
+.feedback-banner.is-info {
+  background-color: #e8f6fb;
+  border-color: #4ea8de;
+  color: #1d4ed8;
+}
+
 /* Selected Patient Details Box */
 .selected-box {
   background-color: #ffffff;
   border: 1.5px solid #cde4ef;
   border-radius: 12px;
-  padding: 10px 12px;
+  padding: 10px 11px;
 }
 
 .is-hidden {
@@ -116,23 +145,41 @@ body {
 .no-selection-msg {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
   text-align: center;
-  padding: 10px 6px;
+  padding: 8px 6px;
   color: #4a6678;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   line-height: 1.35;
 }
 
 .no-selection-msg strong {
   color: #162636;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
+}
+
+.priority-select-btn {
+  margin-top: 2px;
+  background-color: #2a9d8f;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.priority-select-btn:hover {
+  background-color: #21867a;
 }
 
 .selected-details {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
 }
 
 .selected-top-row {
@@ -150,9 +197,25 @@ body {
 }
 
 .detail-name {
-  font-size: 0.94rem;
+  font-size: 0.92rem;
   color: #162636;
   line-height: 1.15;
+}
+
+.detail-sub-tags {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.priority-tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #2b4c65;
+  background-color: #e8f4fb;
+  border-radius: 4px;
+  padding: 1px 5px;
 }
 
 .clear-btn {
@@ -176,18 +239,18 @@ body {
   gap: 8px;
   background-color: #f4fafd;
   border-radius: 8px;
-  padding: 7px 9px;
+  padding: 6px 9px;
 }
 
 .detail-field {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: 2px;
 }
 
 .detail-label {
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -195,7 +258,7 @@ body {
 }
 
 .detail-value {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
   color: #162636;
 }
@@ -203,7 +266,7 @@ body {
 .urgency-controls {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .urgency-btn-group {
@@ -215,9 +278,9 @@ body {
 .urgency-btn {
   border: 1.5px solid #cbd5e1;
   border-radius: 8px;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 800;
-  padding: 6px 4px;
+  padding: 5px 4px;
   cursor: pointer;
   transition: transform 0.1s ease, box-shadow 0.15s ease, opacity 0.15s ease;
   opacity: 0.78;
@@ -251,6 +314,191 @@ body {
   color: #ffffff;
 }
 
+/* Assigned Staff Section inside Selected Details */
+.assigned-staff-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-top: 1px solid #e2eff5;
+  padding-top: 7px;
+}
+
+.assigned-staff-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.assigned-slot {
+  background-color: #f4fafd;
+  border: 1px solid #d5eaf3;
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 0.72rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.slot-role {
+  color: #5c7687;
+  font-weight: 600;
+  font-size: 0.66rem;
+}
+
+.slot-name {
+  color: #162636;
+  font-weight: 700;
+}
+
+.slot-name.is-unassigned {
+  color: #7b93a3;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.complete-btn {
+  margin-top: 2px;
+  background-color: #2b7a9b;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.complete-btn:hover {
+  background-color: #21617c;
+}
+
+/* Staff Availability & Assignment Section */
+.staff-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.staff-summary {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #2f855a;
+}
+
+.staff-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.staff-card {
+  background-color: #ffffff;
+  border: 1.5px solid #d5eaf3;
+  border-radius: 9px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.staff-card.is-busy {
+  background-color: #fff9f9;
+  border-color: #f5c2c7;
+}
+
+.staff-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.staff-name {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #162636;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.staff-role-tag {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #2b7a9b;
+  background-color: #e8f4fb;
+  border-radius: 4px;
+  padding: 1px 4px;
+  flex-shrink: 0;
+}
+
+.staff-role-tag.is-nurse {
+  color: #2f855a;
+  background-color: #e6f6ef;
+}
+
+.staff-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.staff-status-badge {
+  font-size: 0.62rem;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 2px 6px;
+}
+
+.staff-status-badge.is-available {
+  background-color: #ebfbee;
+  color: #1b5e20;
+  border: 1px solid #74c69d;
+}
+
+.staff-status-badge.is-busy {
+  background-color: #fff0f1;
+  color: #9b1c26;
+  border: 1px solid #e63946;
+}
+
+.staff-assign-btn {
+  background-color: #4ea8de;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 3px 7px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.staff-assign-btn:hover {
+  background-color: #2b7a9b;
+}
+
+.staff-assign-btn.is-busy-btn {
+  background-color: #f3d0d4;
+  color: #842029;
+}
+
+.staff-assign-btn.is-busy-btn:hover {
+  background-color: #eab8be;
+}
+
+.staff-assigned-note {
+  font-size: 0.64rem;
+  color: #5c7687;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Patient List Header & Legend */
 .list-section-header {
   display: flex;
@@ -260,7 +508,7 @@ body {
 }
 
 .list-title {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 700;
   color: #2b4c65;
 }
@@ -268,8 +516,8 @@ body {
 .urgency-legend {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.68rem;
+  gap: 7px;
+  font-size: 0.66rem;
   font-weight: 700;
   color: #2b4c65;
 }
@@ -277,7 +525,7 @@ body {
 .legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
 
 .urgency-dot {
@@ -303,18 +551,18 @@ body {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   overflow-y: auto;
   flex: 1;
-  min-height: 110px;
+  min-height: 96px;
   padding-right: 2px;
 }
 
 .patient-empty {
   text-align: center;
   color: #5c7687;
-  font-size: 0.82rem;
-  padding: 18px 8px;
+  font-size: 0.8rem;
+  padding: 14px 8px;
 }
 
 .patient-card {
@@ -325,7 +573,7 @@ body {
   background-color: #ffffff;
   border: 1.5px solid #d5eaf3;
   border-radius: 10px;
-  padding: 7px 9px;
+  padding: 6px 9px;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
@@ -367,15 +615,15 @@ body {
 }
 
 .patient-color-swatch {
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   border: 1.2px solid #2b3a4a;
   flex-shrink: 0;
 }
 
 .patient-name {
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   font-weight: 700;
   color: #162636;
   white-space: nowrap;
@@ -386,8 +634,8 @@ body {
 .patient-sub-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.7rem;
+  gap: 5px;
+  font-size: 0.68rem;
   color: #5c7687;
 }
 
@@ -396,14 +644,23 @@ body {
   color: #2b4c65;
   border-radius: 4px;
   padding: 1px 5px;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 600;
+}
+
+.patient-assigned-chip {
+  background-color: #e6f6ef;
+  color: #1b5e20;
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-size: 0.64rem;
+  font-weight: 700;
 }
 
 .urgency-pill {
   border: 1.5px solid transparent;
   border-radius: 999px;
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 800;
   padding: 3px 8px;
   letter-spacing: 0.03em;
@@ -429,7 +686,7 @@ body {
 }
 
 /* Stack canvas above panel cleanly on smaller screens */
-@media (max-width: 1080px) {
+@media (max-width: 1140px) {
   .game-layout {
     flex-direction: column;
     align-items: center;
@@ -441,6 +698,6 @@ body {
 
   .patient-panel {
     width: min(960px, calc(100vw - 24px));
-    max-height: 360px;
+    max-height: none;
   }
 }

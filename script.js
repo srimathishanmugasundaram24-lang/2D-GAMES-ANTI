@@ -983,6 +983,8 @@ function createPatientFromConfig(config, index) {
   return {
     ...config,
     urgency,
+    assignedDoctorId: null,
+    assignedNurseId: null,
     waypoints,
     x: waypoints[0].x,
     y: waypoints[0].y,
@@ -1546,6 +1548,8 @@ const STAFF_DEFINITIONS = [
 function createStaff() {
   return STAFF_DEFINITIONS.map((def) => ({
     ...def,
+    status: "AVAILABLE",
+    assignedPatientId: null,
     idlePhase: def.idleOffset,
     blinkTimer: def.idleOffset,
     isBlinking: false
@@ -1775,8 +1779,29 @@ function drawStaffMember(staff) {
   drawStaffHair(headX, headY, staff.hairStyle, staff.hairColor);
   drawStaffHeadAccessory(headX, headY, staff.accessory);
 
-  // Name label above staff member
+  // Name label above staff member and availability badge beneath
   drawPatientLabel(px, staff.y - 29, staff.name, staff.badgeColor);
+  drawStaffStatusBadge(px, staff.y + 16, staff.status);
+}
+
+/**
+ * Draw AVAILABLE (green) or BUSY (red) status badge beneath a staff member.
+ */
+function drawStaffStatusBadge(x, y, status) {
+  const isBusy = status === "BUSY";
+  const bgColor = isBusy ? "#fff0f1" : "#ebfbee";
+  const borderColor = isBusy ? "#e63946" : "#2f9e44";
+  const textColor = isBusy ? "#9b1c26" : "#1b5e20";
+
+  ctx.font = "bold 7px 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  const pillW = isBusy ? 34 : 48;
+  const pillH = 10;
+
+  fillRoundedRect(x - pillW / 2, y - pillH / 2, pillW, pillH, 5, bgColor, borderColor, 1.1);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = textColor;
+  ctx.fillText(status, x, y + 0.4);
 }
 
 /**
@@ -1896,9 +1921,176 @@ function drawSelectedPatientHighlight(px, baseY) {
 }
 
 /**
+ * Return numeric priority rank for sorting (HIGH > MEDIUM > LOW).
+ */
+function getUrgencyPriority(urgency) {
+  if (urgency === "HIGH") return 3;
+  if (urgency === "MEDIUM") return 2;
+  return 1;
+}
+
+function getPriorityLabel(urgency) {
+  if (urgency === "HIGH") return "High Priority";
+  if (urgency === "MEDIUM") return "Normal Priority";
+  return "Lower Priority";
+}
+
+/**
+ * Display a success, error, or info message in the panel feedback banner.
+ */
+function showAssignmentFeedback(message, type = "info") {
+  if (typeof document === "undefined" || typeof document.getElementById !== "function") {
+    return;
+  }
+
+  const bannerEl = document.getElementById("assignmentFeedback");
+  if (!bannerEl) {
+    return;
+  }
+
+  bannerEl.textContent = message;
+  bannerEl.className = `feedback-banner is-${type}`;
+}
+
+/**
+ * Assign an available doctor or nurse to the selected patient.
+ */
+function assignStaffToPatient(patientId, staffId) {
+  const patient = patients.find((p) => p.id === patientId && p.visible);
+  if (!patient) {
+    showAssignmentFeedback("Please select a patient from the waiting area or list first.", "error");
+    return false;
+  }
+
+  const staff = staffMembers.find((s) => s.id === staffId);
+  if (!staff) {
+    return false;
+  }
+
+  if (staff.status === "BUSY") {
+    const assignedPatient = patients.find((p) => p.id === staff.assignedPatientId);
+    const targetName = assignedPatient ? assignedPatient.name : "another patient";
+    showAssignmentFeedback(
+      `Error: ${staff.name} is currently BUSY with ${targetName} and cannot be assigned.`,
+      "error"
+    );
+    return false;
+  }
+
+  if (staff.role === "doctor" && patient.assignedDoctorId) {
+    const currentDoc = staffMembers.find((s) => s.id === patient.assignedDoctorId);
+    showAssignmentFeedback(
+      `${patient.name} already has ${currentDoc ? currentDoc.name : "a doctor"} assigned.`,
+      "error"
+    );
+    return false;
+  }
+
+  if (staff.role === "nurse" && patient.assignedNurseId) {
+    const currentNurse = staffMembers.find((s) => s.id === patient.assignedNurseId);
+    showAssignmentFeedback(
+      `${patient.name} already has ${currentNurse ? currentNurse.name : "a nurse"} assigned.`,
+      "error"
+    );
+    return false;
+  }
+
+  staff.status = "BUSY";
+  staff.assignedPatientId = patient.id;
+
+  if (staff.role === "doctor") {
+    patient.assignedDoctorId = staff.id;
+  } else {
+    patient.assignedNurseId = staff.id;
+  }
+
+  const urgency = getPatientUrgency(patient.id);
+  const priorityNote =
+    urgency === "HIGH"
+      ? "Priority assignment!"
+      : urgency === "MEDIUM"
+        ? "Normal priority."
+        : "Lower priority.";
+
+  showAssignmentFeedback(
+    `Success: ${staff.name} assigned to ${patient.name} (${urgency} urgency - ${priorityNote})`,
+    "success"
+  );
+
+  renderPatientInfoPanel(true);
+  drawHospitalScreen();
+  return true;
+}
+
+/**
+ * Complete treatment for a patient and release assigned staff back to AVAILABLE.
+ */
+function completePatientTreatment(patientId) {
+  const patient = patients.find((p) => p.id === patientId && p.visible);
+  if (!patient) {
+    return false;
+  }
+
+  const releasedNames = [];
+  if (patient.assignedDoctorId) {
+    const doc = staffMembers.find((s) => s.id === patient.assignedDoctorId);
+    if (doc) {
+      doc.status = "AVAILABLE";
+      doc.assignedPatientId = null;
+      releasedNames.push(doc.name);
+    }
+    patient.assignedDoctorId = null;
+  }
+
+  if (patient.assignedNurseId) {
+    const nurse = staffMembers.find((s) => s.id === patient.assignedNurseId);
+    if (nurse) {
+      nurse.status = "AVAILABLE";
+      nurse.assignedPatientId = null;
+      releasedNames.push(nurse.name);
+    }
+    patient.assignedNurseId = null;
+  }
+
+  if (releasedNames.length === 0) {
+    showAssignmentFeedback(`${patient.name} has no staff assigned yet.`, "info");
+    return false;
+  }
+
+  showAssignmentFeedback(
+    `Treatment completed for ${patient.name}! ${releasedNames.join(" & ")} now AVAILABLE.`,
+    "success"
+  );
+
+  renderPatientInfoPanel(true);
+  drawHospitalScreen();
+  return true;
+}
+
+/**
+ * Select the highest-priority unassigned patient waiting in the hospital.
+ */
+function selectHighestPriorityPatient() {
+  const candidates = patients
+    .filter((p) => p.visible && (!p.assignedDoctorId || !p.assignedNurseId))
+    .sort((a, b) => getUrgencyPriority(getPatientUrgency(b.id)) - getUrgencyPriority(getPatientUrgency(a.id)));
+
+  if (candidates.length === 0) {
+    showAssignmentFeedback("No unassigned patients are currently waiting.", "info");
+    return null;
+  }
+
+  selectPatient(candidates[0].id);
+  return candidates[0];
+}
+
+/**
  * Return a readable status description for a patient.
  */
 function getPatientStatusLabel(patient) {
+  if (patient.assignedDoctorId || patient.assignedNurseId) {
+    return "Staff Assigned";
+  }
   return patient.state === "entering" ? "Entering Waiting Area" : "Waiting in Lobby";
 }
 
@@ -1943,8 +2135,12 @@ function renderSelectedPatientDetails() {
   const swatchEl = document.getElementById("detailPatientSwatch");
   const nameEl = document.getElementById("detailPatientName");
   const idEl = document.getElementById("detailPatientId");
+  const priorityTagEl = document.getElementById("detailPriorityTag");
   const statusEl = document.getElementById("detailPatientStatus");
   const urgencyEl = document.getElementById("detailPatientUrgency");
+  const doctorEl = document.getElementById("detailAssignedDoctor");
+  const nurseEl = document.getElementById("detailAssignedNurse");
+  const completeBtn = document.getElementById("completeTreatmentBtn");
 
   const urgency = getPatientUrgency(selectedPatient.id);
   const urgencyClass = `urgency-${urgency.toLowerCase()}`;
@@ -1958,12 +2154,31 @@ function renderSelectedPatientDetails() {
   if (idEl) {
     idEl.textContent = selectedPatient.id;
   }
+  if (priorityTagEl) {
+    priorityTagEl.textContent = getPriorityLabel(urgency);
+  }
   if (statusEl) {
     statusEl.textContent = getPatientStatusLabel(selectedPatient);
   }
   if (urgencyEl) {
     urgencyEl.textContent = urgency;
     urgencyEl.className = `urgency-pill ${urgencyClass}`;
+  }
+
+  const assignedDoc = staffMembers.find((s) => s.id === selectedPatient.assignedDoctorId);
+  const assignedNurse = staffMembers.find((s) => s.id === selectedPatient.assignedNurseId);
+
+  if (doctorEl) {
+    doctorEl.textContent = assignedDoc ? assignedDoc.name : "Unassigned";
+    doctorEl.classList.toggle("is-unassigned", !assignedDoc);
+  }
+  if (nurseEl) {
+    nurseEl.textContent = assignedNurse ? assignedNurse.name : "Unassigned";
+    nurseEl.classList.toggle("is-unassigned", !assignedNurse);
+  }
+  if (completeBtn) {
+    const hasAssignedStaff = Boolean(assignedDoc || assignedNurse);
+    completeBtn.classList.toggle("is-hidden", !hasAssignedStaff);
   }
 
   if (typeof document.querySelectorAll === "function") {
@@ -1979,7 +2194,80 @@ function renderSelectedPatientDetails() {
 }
 
 /**
- * Update the Patient Information Panel whenever patient data or urgency changes.
+ * Render all doctors and nurses with live AVAILABLE / BUSY status and Assign buttons.
+ */
+function renderStaffList() {
+  if (typeof document === "undefined" || typeof document.getElementById !== "function") {
+    return;
+  }
+
+  const staffListEl = document.getElementById("staffList");
+  const summaryEl = document.getElementById("staffSummaryText");
+  if (!staffListEl) {
+    return;
+  }
+
+  const availableCount = staffMembers.filter((s) => s.status === "AVAILABLE").length;
+  if (summaryEl) {
+    summaryEl.textContent = `${availableCount} Available`;
+  }
+
+  staffListEl.innerHTML = "";
+  staffMembers.forEach((staff) => {
+    const isBusy = staff.status === "BUSY";
+    const card = document.createElement("li");
+    card.className = `staff-card${isBusy ? " is-busy" : ""}`;
+    card.dataset.staffId = staff.id;
+
+    const topRow = document.createElement("div");
+    topRow.className = "staff-top-row";
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "staff-name";
+    nameEl.textContent = staff.name;
+
+    const roleTag = document.createElement("span");
+    roleTag.className = `staff-role-tag${staff.role === "nurse" ? " is-nurse" : ""}`;
+    roleTag.textContent = staff.role === "doctor" ? "Doctor" : "Nurse";
+
+    topRow.appendChild(nameEl);
+    topRow.appendChild(roleTag);
+
+    const bottomRow = document.createElement("div");
+    bottomRow.className = "staff-bottom-row";
+
+    const statusBadge = document.createElement("span");
+    statusBadge.className = `staff-status-badge ${isBusy ? "is-busy" : "is-available"}`;
+    statusBadge.textContent = staff.status;
+
+    const assignBtn = document.createElement("button");
+    assignBtn.type = "button";
+    assignBtn.className = `staff-assign-btn${isBusy ? " is-busy-btn" : ""}`;
+    assignBtn.textContent = "Assign";
+    assignBtn.addEventListener("click", () => {
+      assignStaffToPatient(selectedPatientId, staff.id);
+    });
+
+    bottomRow.appendChild(statusBadge);
+    bottomRow.appendChild(assignBtn);
+
+    card.appendChild(topRow);
+    card.appendChild(bottomRow);
+
+    if (isBusy && staff.assignedPatientId) {
+      const assignedPatient = patients.find((p) => p.id === staff.assignedPatientId);
+      const noteEl = document.createElement("span");
+      noteEl.className = "staff-assigned-note";
+      noteEl.textContent = `With: ${assignedPatient ? assignedPatient.name : staff.assignedPatientId}`;
+      card.appendChild(noteEl);
+    }
+
+    staffListEl.appendChild(card);
+  });
+}
+
+/**
+ * Update the Patient Information Panel whenever patient, staff, or urgency changes.
  */
 function renderPatientInfoPanel(force = false) {
   if (typeof document === "undefined" || typeof document.getElementById !== "function") {
@@ -1992,10 +2280,17 @@ function renderPatientInfoPanel(force = false) {
     return;
   }
 
-  const visiblePatients = patients.filter((patient) => patient.visible);
+  const visiblePatients = patients
+    .filter((patient) => patient.visible)
+    .sort((a, b) => getUrgencyPriority(getPatientUrgency(b.id)) - getUrgencyPriority(getPatientUrgency(a.id)));
+
+  const staffSig = staffMembers.map((s) => `${s.id}:${s.status}:${s.assignedPatientId || ""}`).join(",");
   const signature = [
     selectedPatientId || "none",
-    ...visiblePatients.map((p) => `${p.id}:${p.state}:${getPatientUrgency(p.id)}`)
+    staffSig,
+    ...visiblePatients.map(
+      (p) => `${p.id}:${p.state}:${getPatientUrgency(p.id)}:${p.assignedDoctorId || ""}:${p.assignedNurseId || ""}`
+    )
   ].join("|");
 
   if (!force && signature === lastRenderedPanelSignature) {
@@ -2007,6 +2302,7 @@ function renderPatientInfoPanel(force = false) {
   countEl.classList.toggle("is-full", visiblePatients.length >= MAX_WAITING_CAPACITY);
 
   renderSelectedPatientDetails();
+  renderStaffList();
 
   if (visiblePatients.length === 0) {
     listEl.innerHTML = '<li class="patient-empty">Waiting for patients to arrive...</li>';
@@ -2050,10 +2346,24 @@ function renderPatientInfoPanel(force = false) {
     idTag.textContent = patient.id;
 
     const statusText = document.createElement("span");
-    statusText.textContent = patient.state === "entering" ? "Entering" : "Waiting";
+    statusText.textContent = patient.assignedDoctorId || patient.assignedNurseId
+      ? "Assigned"
+      : patient.state === "entering"
+        ? "Entering"
+        : "Waiting";
 
     subRow.appendChild(idTag);
     subRow.appendChild(statusText);
+
+    if (patient.assignedDoctorId || patient.assignedNurseId) {
+      const staffChip = document.createElement("span");
+      staffChip.className = "patient-assigned-chip";
+      const roles = [];
+      if (patient.assignedDoctorId) roles.push("Dr");
+      if (patient.assignedNurseId) roles.push("Nurse");
+      staffChip.textContent = roles.join("+");
+      subRow.appendChild(staffChip);
+    }
 
     meta.appendChild(nameRow);
     meta.appendChild(subRow);
@@ -2148,6 +2458,22 @@ function bindPatientPanelControls() {
     if (clearBtn && typeof clearBtn.addEventListener === "function") {
       clearBtn.addEventListener("click", () => {
         selectPatient(null);
+      });
+    }
+
+    const selectPriorityBtn = document.getElementById("selectPriorityBtn");
+    if (selectPriorityBtn && typeof selectPriorityBtn.addEventListener === "function") {
+      selectPriorityBtn.addEventListener("click", () => {
+        selectHighestPriorityPatient();
+      });
+    }
+
+    const completeBtn = document.getElementById("completeTreatmentBtn");
+    if (completeBtn && typeof completeBtn.addEventListener === "function") {
+      completeBtn.addEventListener("click", () => {
+        if (selectedPatientId) {
+          completePatientTreatment(selectedPatientId);
+        }
       });
     }
   }
